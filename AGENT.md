@@ -29,7 +29,8 @@ open index.html          # macOS; or open the file in any browser
 - Desktop: shown inside a phone frame scaled to fit the window.
 - Width ≤ 520px (a real phone): fills the screen. Good for demos on an actual iPhone.
 - **AI briefings need http, not `file://`.** A `file://` page sends `Origin: null`, which the Worker rejects, so the card falls back to rules only. Locally, run `python3 -m http.server 8765` (or `npx serve .`) and open `http://localhost:8765`.
-- **Hosted:** https://weather-prd-prototype.vercel.app (Vercel, Preston's account, static, public). Not auto-deploying from GitHub yet. Setup and the remaining steps are in **`docs/VERCEL.md`**.
+- **Repo:** `PrestonJacks0n/weather-prd` (private) is the source of truth. It moved here from `aleyu0/weather` on 2026-11-29 with full history.
+- **Hosted:** https://weather-prd-prototype.vercel.app (Vercel, Preston's account, static, public). **Auto-deploys:** a push to `main` updates the live site; other branches get private preview URLs. Details in **`docs/VERCEL.md`**.
 - Headless screenshot check (Chrome):
   ```sh
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --hide-scrollbars \
@@ -66,7 +67,7 @@ The demo is a whole phone: **lock screen → home screen → Weather or Calendar
 | `tests/pipeline.test.js` | 28 tests: rule thresholds and guardrail, event windows, number check, validation, merge, fallback with mocked fetch. |
 | `config.js` | `window.BP_CONFIG = { suggestUrl }`: the Worker's public URL (`https://be-prepared-suggest.alessioyu.workers.dev/suggest`). Loaded in `index.html`. |
 | `worker/` | Cloudflare Worker `be-prepared-suggest`: a locked-down proxy to the Anthropic API. Its own `package.json` (ESM), `wrangler.jsonc`, `src/`, `test/`. See "Suggest Worker" below. |
-| `docs/VERCEL.md` | Vercel hosting: current state, connecting GitHub for auto-deploy (Ale's one-time step), linking the site to the Worker, visibility, costs. |
+| `docs/VERCEL.md` | Vercel hosting: current state, switching a local folder to the new repo, linking the site to the Worker, visibility, costs. |
 | `.gitignore` | Ignores `.dev.vars*`, `.env*`, `.wrangler/`, `node_modules/` at any depth. |
 
 ### Data shape (output of `makeCity`)
@@ -291,7 +292,7 @@ Only the current-location page (index 0) shows the card.
 **Open / ideas**
 - [ ] **Redeploy the Worker** (`cd worker && npx wrangler deploy`) to ship two changes: the Vercel origin in the allowlist, and `thinking: disabled`. Until then, the hosted site gets 403s and every AI call is cut off at `max_tokens`, so the app shows rule tiles only. Then re-check the AI path (expect `source: "ai"` in the presenter).
 - [ ] Consider structured outputs (`output_config.format` with a JSON schema) in the Worker to remove `invalid_json` failures entirely; check Haiku 5.5 support first.
-- [ ] Connect the Vercel project to GitHub so pushes auto-deploy (Ale installs the Vercel GitHub app on `aleyu0/weather`; steps in `docs/VERCEL.md`).
+- [ ] Ale: point your local folder at `PrestonJacks0n/weather-prd` and archive `aleyu0/weather` (steps in `docs/VERCEL.md`).
 - [ ] Optional: rate limiting on the Worker (the Origin check alone doesn't stop scripts).
 - [ ] Show `alerts` in the Weather UI (the real app shows a severe-weather card at the top).
 - [ ] Real post-event check-in in the phone UI (notification after an event ends → `State.addFeedback`). The presenter panel can already simulate ratings.
@@ -320,6 +321,7 @@ Only the current-location page (index 0) shows the card.
 | 2026-11-29 | Worker sends no `temperature` (the spec asked for 0.3) and pins `effort: "low"` | `claude-haiku-5-5` returns a 400 for any `temperature` other than 1. Thinking is on by default and counts toward the 700-token cap. |
 | 2026-11-29 | Worker uses raw `fetch`, not the Anthropic SDK | Keeps it dependency-free, matching the repo; it makes one fixed call. |
 | 2026-11-29 | Vercel hosts the static site only; no env vars or functions in Vercel | The key stays in the Worker (one place). Vercel project is on Preston's free Hobby account. |
+| 2026-11-29 | Repo moved to `PrestonJacks0n/weather-prd` (private) | Preston owns the Vercel project; his repo lets Vercel auto-deploy without Ale managing Vercel. Private keeps the Apple UI recreation off public GitHub. |
 | 2026-11-29 | Upstream 429/529 → 503; other failures → 502; the response adds `stopReason` | Lets the client retry when the API is rate-limited or overloaded, and lets the eval table spot truncated answers. |
 | 2026-11-29 | Number check is unit-aware (°, %, mph, UV, AQI matched to same-unit input fields) | The spec's "match a value in the payload ±1" let "UV 12" pass because of a 12 mph gust. Same-unit matching is stricter and still allows payload values. |
 | 2026-11-29 | Event-window feels-like = hourly temp + current feels-like gap | The feed has no hourly feels-like. A single daily value hid afternoon heat and evening cold. The estimate is deterministic, comes from our code (not the AI), and is labeled in `feelsLikeMethod`. |
@@ -337,7 +339,9 @@ Newest first. Format: `YYYY-MM-DD — who/where — what changed`.
   - Real card states in `app.js`/`styles.css`; `PREP_ICONS` in `icons.js`.
   - `config.js` URL set and loaded in `index.html` (+ new scripts).
   - Presenter: exact user message + "What the AI returned". `shell.js`: escaped notification + `Shell.refreshLock`.
-  - Worker (not redeployed): Vercel origin, `thinking: disabled`. Not committed.
+  - Worker (not redeployed yet): Vercel origin, `thinking: disabled`.
+- 2026-11-29 — Claude (cloud, for Preston) — Moved the repo to `PrestonJacks0n/weather-prd` (full history), connected it to the Vercel project (auto-deploy on push), updated `docs/VERCEL.md`.
+
 - 2026-11-29 — Claude (cloud, for Preston) — Deployed `main` to Vercel (https://weather-prd-prototype.vercel.app). Added `docs/VERCEL.md`. No code changes.
 
 - 2026-11-29 — Claude Code (Mac) — Added Suggest Worker (`worker/`: wrangler.jsonc, src/index.js, src/handler.js, src/lib.js, test/worker.test.js, package.json), root `config.js` and `.gitignore`. No UI changes. Secret not yet set; not yet deployed.
