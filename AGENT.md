@@ -29,7 +29,15 @@ open index.html          # macOS; or open the file in any browser
 - Desktop: shown inside a phone frame scaled to fit the window.
 - Width ≤ 520px (a real phone): fills the screen. Good for demos on an actual iPhone.
 - **AI briefings need http, not `file://`.** A `file://` page sends `Origin: null`, which the Worker rejects, so the card falls back to rules only. Locally, run `python3 -m http.server 8765` (or `npx serve .`) and open `http://localhost:8765`.
-- **Repo:** `PrestonJacks0n/weather-prd` (private) is the source of truth. It moved here from `aleyu0/weather` on 2026-11-29 with full history.
+- **Repo:** `PrestonJacks0n/weather-prd` (private) is the **source of truth**. `aleyu0/weather` is kept as a mirror.
+  - Ale's local `origin` **fetches from Preston's repo** and **pushes to both**: two `pushurl`s, so one `git push` updates both repos.
+  - Always `git pull` (from Preston's repo) before pushing.
+  - Setup on another machine:
+    ```sh
+    git remote set-url origin https://github.com/PrestonJacks0n/weather-prd.git
+    git remote set-url --add --push origin https://github.com/PrestonJacks0n/weather-prd.git
+    git remote set-url --add --push origin https://github.com/aleyu0/weather.git
+    ```
 - **Hosted:** https://weather-prd-prototype.vercel.app (Vercel, Preston's account, static, public). **Auto-deploys:** a push to `main` updates the live site; other branches get private preview URLs. Details in **`docs/VERCEL.md`**.
 - Headless screenshot check (Chrome):
   ```sh
@@ -123,7 +131,7 @@ The site is static (to be hosted on Vercel), so the browser can't hold an API ke
   - `npx wrangler dev` (local, reads `worker/.dev.vars`)
   - `npx wrangler deploy`
 - **Deployed URL:** `https://be-prepared-suggest.alessioyu.workers.dev/suggest` (secret set by Ale).
-  - ⚠️ **Repo is ahead of the deployed Worker** until someone runs `npx wrangler deploy` from `worker/`: the deployed allowlist still has `REPLACE-ME` (the Vercel site gets 403), and thinking is still on (every call hits `max_tokens`, so the app falls back to rules only).
+  - ⚠️ **Repo is ahead of the deployed Worker** until someone runs `npx wrangler deploy` from `worker/`: thinking is still on (every call hits `max_tokens`, so the app falls back to rules only). The allowlist is already live (set in the dashboard).
 - **Contract** (`POST /suggest`):
   - Request: `{ system: string, user: string }`. Both must be non-empty strings, ≤ 12 KB combined (UTF-8). Any other field is **ignored**.
   - 200: `{ text, model, usage: { input_tokens, output_tokens }, latencyMs, stopReason }`. `stopReason: "max_tokens"` means `text` was cut off.
@@ -141,7 +149,8 @@ The site is static (to be hosted on Vercel), so the browser can't hold an API ke
 - **Lockdown rules** (do not loosen without recording a decision):
   1. **One route.** Only `POST /suggest` plus its `OPTIONS` preflight. Everything else is 404.
   2. **Origin allowlist.** Comes from the `ALLOWED_ORIGINS` var in `wrangler.jsonc` (exact origins, or `scheme://host:*` for any port).
-     - Current list: `http://localhost:*`, `http://127.0.0.1:*`, `https://weather-prd-prototype.vercel.app` (the same list is the built-in default in `src/lib.js`).
+     - Current list: `http://localhost:*`, `http://127.0.0.1:*`, `https://weather-prd-prototype.vercel.app` (Vercel), `https://aleyu0.github.io` (GitHub Pages; an origin has no path, so this covers `/weather/`). The same list is the built-in default in `src/lib.js`.
+     - The live value was set in the Cloudflare dashboard on 2026-11-29. **`wrangler deploy` overwrites dashboard vars with `wrangler.jsonc`, so change both or only the file.**
      - Any other Origin, a missing Origin, or `null` (e.g. the page opened as `file://`) gets 403 **with no CORS headers**, and the upstream is never called.
      - Vercel *preview* URLs aren't allowed unless added.
      - The Origin check stops other websites, not scripts: `curl` can fake an Origin. Add rate limiting if abuse becomes a concern.
@@ -290,9 +299,8 @@ Only the current-location page (index 0) shows the card.
 - **Be Prepared pipeline:** event-window payload, safety rules, prompt v1, validation + unit-aware number check, merge, fallback, card states, clarification flow, presenter "What the AI returned". 28 pipeline tests. Verified end-to-end in headless Chrome against the live Worker (fallback path; AI path is blocked until the redeploy).
 
 **Open / ideas**
-- [ ] **Redeploy the Worker** (`cd worker && npx wrangler deploy`) to ship two changes: the Vercel origin in the allowlist, and `thinking: disabled`. Until then, the hosted site gets 403s and every AI call is cut off at `max_tokens`, so the app shows rule tiles only. Then re-check the AI path (expect `source: "ai"` in the presenter).
+- [ ] **Redeploy the Worker** (`cd worker && npx wrangler deploy`) to ship `thinking: disabled`. The allowlist is already live via the dashboard, including Vercel and GitHub Pages. Until then, the hosted site gets 403s and every AI call is cut off at `max_tokens`, so the app shows rule tiles only. Then re-check the AI path (expect `source: "ai"` in the presenter).
 - [ ] Consider structured outputs (`output_config.format` with a JSON schema) in the Worker to remove `invalid_json` failures entirely; check Haiku 5.5 support first.
-- [ ] Ale: point your local folder at `PrestonJacks0n/weather-prd` and archive `aleyu0/weather` (steps in `docs/VERCEL.md`).
 - [ ] Optional: rate limiting on the Worker (the Origin check alone doesn't stop scripts).
 - [ ] Show `alerts` in the Weather UI (the real app shows a severe-weather card at the top).
 - [ ] Real post-event check-in in the phone UI (notification after an event ends → `State.addFeedback`). The presenter panel can already simulate ratings.
@@ -329,10 +337,12 @@ Only the current-location page (index 0) shows the card.
 | 2026-11-29 | Worker disables thinking (`thinking: {type: "disabled"}`) | Measured: with thinking on at effort `low`, 100% of calls hit the 700-token cap. The answer is ~200 tokens of JSON. |
 | 2026-11-29 | Be Prepared card only on the current-location page | The briefing is about the user's location and calendar; other cities showed placeholder text. |
 | 2026-11-29 | AI text is HTML-escaped everywhere it's rendered (card, lock screen, presenter) | Model output is untrusted input to `innerHTML`. |
+| 2026-11-29 | Preston's repo is the source of truth; Ale's repo is a mirror (push to both, fetch from Preston's) | Preston's Vercel project deploys from his repo; Ale keeps a copy (and GitHub Pages) on his own account. |
 
 ## 7. Changelog
 Newest first. Format: `YYYY-MM-DD — who/where — what changed`.
 
+- 2026-11-29 — Claude Code (Mac) — `PrestonJacks0n/weather-prd` is the source of truth again; `aleyu0/weather` is a push mirror (documented the remote setup). Synced the Worker allowlist in `wrangler.jsonc` + `src/lib.js` default with the dashboard (added `https://aleyu0.github.io`); Worker tests updated.
 - 2026-11-29 — Claude Code (Mac) — Be Prepared pipeline:
   - New: `lib/rules.js`, `lib/suggest.js` (prompt v1), `briefing.js`, `tests/pipeline.test.js`.
   - `briefingContext()` extended with event `id` + `window`, `today.daytime`/`aqi`/`sunrise`/`sunset`.

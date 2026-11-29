@@ -20,7 +20,7 @@ export const MAX_PROMPT_BYTES = 12 * 1024;   // system + user, UTF-8 bytes
 export const MAX_RAW_BODY_BYTES = 16 * 1024; // whole JSON body (prompt + JSON overhead)
 
 export const DEFAULT_ALLOWED_ORIGINS =
-  'http://localhost:*,http://127.0.0.1:*,https://weather-prd-prototype.vercel.app';
+  'http://localhost:*,http://127.0.0.1:*,https://weather-prd-prototype.vercel.app,https://aleyu0.github.io';
 
 /* ---------- CORS / origin allowlist ---------- */
 

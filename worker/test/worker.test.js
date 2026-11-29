@@ -58,6 +58,8 @@ test('parseAllowedOrigins: default when unset, drops malformed entries', () => {
   const d = parseAllowedOrigins(undefined);
   assert.ok(isOriginAllowed('http://127.0.0.1:3000', d));
   assert.ok(isOriginAllowed('https://weather-prd-prototype.vercel.app', d));
+  assert.ok(isOriginAllowed('https://aleyu0.github.io', d));
+  assert.equal(isOriginAllowed('https://evil.github.io', d), false);
   assert.equal(parseAllowedOrigins('ftp://x.com, https://ok.com/path, *, https://good.com').length, 1);
 });
 
