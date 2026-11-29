@@ -1,9 +1,11 @@
-// Presenter panel (desktop only): scenario presets, comfort profile, screen jumps,
-// a live view of exactly what the AI receives, and Reset. Hidden on phone widths.
+// Presenter panel (desktop only): scenario presets, user profile (BP prefs), simulated
+// feedback (shows the comfort offset learning), screen jumps, a live view of exactly
+// what the AI receives, and Reset. Hidden on phone widths.
 
 const Presenter = (() => {
   const el = document.querySelector('.presenter');
   const wide = () => innerWidth >= 1100;
+  const seg = (attr, opts) => `<div class="pr-seg">${opts.map(([v, t]) => `<button data-${attr}="${v}">${t}</button>`).join('')}</div>`;
 
   el.innerHTML = `
     <button class="pr-toggle" aria-expanded="true">Demo controls</button>
@@ -18,18 +20,24 @@ const Presenter = (() => {
       </section>
 
       <section>
-        <h3>User profile</h3>
-        <div class="pr-seg" data-group="comfort">
-          <button data-comfort="cold">Runs cold</button><button data-comfort="neutral">Average</button><button data-comfort="warm">Runs warm</button>
-        </div>
+        <h3>User profile <span class="pr-sub pr-offset"></span></h3>
+        ${seg('calibration', [['too_cold', 'Runs cold'], ['just_right', 'Average'], ['too_hot', 'Runs warm']])}
+        <div style="height:6px"></div>
+        ${seg('clothing', [['light', 'Light'], ['medium', 'Medium'], ['heavy', 'Heavy']])}
+        <label class="pr-check"><input type="checkbox" data-sun /> Sunburns easily</label>
         <label class="pr-check"><input type="checkbox" data-cal /> Calendar access granted</label>
+        <button class="pr-small" data-replay>Replay onboarding</button>
+      </section>
+
+      <section>
+        <h3>Simulate feedback <span class="pr-sub">after an event</span></h3>
+        ${seg('rating', [['too_cold', 'Too cold'], ['just_right', 'Just right'], ['too_hot', 'Too hot'], ['got_burned', 'Got burned']])}
+        <div class="pr-note pr-fb"></div>
       </section>
 
       <section>
         <h3>Jump to</h3>
-        <div class="pr-seg">
-          <button data-go="lock">Lock</button><button data-go="home">Home</button><button data-go="weather">Weather</button><button data-go="calendar">Calendar</button>
-        </div>
+        ${seg('go', [['lock', 'Lock'], ['home', 'Home'], ['weather', 'Weather'], ['calendar', 'Calendar']])}
       </section>
 
       <section class="pr-work">
@@ -42,13 +50,22 @@ const Presenter = (() => {
     </div>`;
 
   const json = el.querySelector('.pr-json');
+  const fmtOffset = (n) => `${n > 0 ? '+' : ''}${n.toFixed(1)}°F`;
 
   function render() {
     const s = State.get();
-    el.querySelectorAll('[data-scenario]').forEach((b) => b.classList.toggle('on', b.dataset.scenario === s.scenarioId));
-    el.querySelectorAll('[data-comfort]').forEach((b) => b.classList.toggle('on', b.dataset.comfort === s.profile.comfort));
-    el.querySelector('[data-cal]').checked = !!s.profile.calendarAccess;
-    el.querySelectorAll('[data-go]').forEach((b) => b.classList.toggle('on', b.dataset.go === Shell.current));
+    const p = s.prefs;
+    const toggle = (attr, val) => el.querySelectorAll(`[data-${attr}]`).forEach((b) => b.classList.toggle('on', b.dataset[attr] === val));
+    toggle('scenario', s.scenarioId);
+    toggle('calibration', s.onboarded ? p.calibration : null);
+    toggle('clothing', s.onboarded ? p.clothingWeight : null);
+    toggle('go', Shell.current);
+    el.querySelector('[data-sun]').checked = p.sunSensitive;
+    el.querySelector('[data-sun]').disabled = s.feedback.some((f) => f.rating === 'got_burned'); // ratchet: can't undo a burn
+    el.querySelector('[data-cal]').checked = !!s.calendarAccess;
+    el.querySelector('.pr-offset').textContent = s.onboarded ? `comfort offset ${fmtOffset(p.offsetF)}` : 'not onboarded yet';
+    const n = s.feedback.length;
+    el.querySelector('.pr-fb').textContent = n ? `${n} rating${n > 1 ? 's' : ''} logged · last: ${s.feedback[n - 1].rating.replace('_', ' ')}` : 'No feedback yet.';
     json.textContent = JSON.stringify(briefingContext(), null, 2);
   }
 
@@ -59,13 +76,21 @@ const Presenter = (() => {
     dispatchEvent(new Event('resize')); // re-fit the phone frame
   }
 
+  // Editing the profile from the panel counts as onboarded (so the sheet doesn't pop mid-demo).
+  const markOnboarded = () => (State.get().onboarded ? {} : { onboardedAt: new Date().toISOString() });
+
   el.addEventListener('click', (e) => {
     const t = e.target.closest('button, input');
     if (!t) return;
-    if (t.dataset.scenario) loadScenario(t.dataset.scenario);
-    else if (t.dataset.comfort) { State.setProfile({ comfort: t.dataset.comfort }); State.set({ onboarded: State.get().profile.calendarAccess !== null }); }
-    else if (t.hasAttribute('data-cal')) State.setProfile({ calendarAccess: t.checked });
-    else if (t.dataset.go) Shell.go(t.dataset.go);
+    const d = t.dataset;
+    if (d.scenario) loadScenario(d.scenario);
+    else if (d.calibration) State.setPrefs({ calibration: d.calibration, ...markOnboarded() });
+    else if (d.clothing) State.setPrefs({ clothingWeight: d.clothing, ...markOnboarded() });
+    else if (t.hasAttribute('data-sun')) State.setPrefs({ sunSensitive: t.checked });
+    else if (t.hasAttribute('data-cal')) State.setCalendarAccess(t.checked);
+    else if (d.rating) State.addFeedback({ rating: d.rating });
+    else if (t.hasAttribute('data-replay')) { State.setPrefs({ onboardedAt: null }); Shell.go('home'); setTimeout(() => Shell.go('weather'), 50); }
+    else if (d.go) Shell.go(d.go);
     else if (t.hasAttribute('data-copy')) navigator.clipboard?.writeText(json.textContent).then(() => { t.textContent = 'Copied'; setTimeout(() => { t.textContent = 'Copy JSON'; }, 1200); });
     else if (t.classList.contains('pr-reset')) State.reset();
     else if (t.classList.contains('pr-close')) setOpen(false);

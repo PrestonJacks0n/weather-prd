@@ -1,4 +1,4 @@
-// Demo Calendar app: a day timeline for "today" backed by State.events.
+// Demo Calendar app: a day timeline for "today". Events are stored via BP (lib/storage.js, bp.events.v1).
 // Tap an event to edit it, + to add one. Each event has an indoor/outdoor/not-sure
 // setting so the AI briefing knows whether weather matters (and asks when unsure).
 
@@ -40,10 +40,11 @@ const Calendar = (() => {
 
   function renderGrid() {
     let html = '';
-    for (let h = 0; h < 24; h++) {
-      html += `<div class="hr-line" style="top:${h * HOUR_H}px"><span>${pad2(h)}:00</span></div>`;
-    }
     const now = nowMin();
+    for (let h = 0; h < 24; h++) {
+      const nearNow = Math.abs(h * 60 - now) < 18; // hide the hour label under the now-label, like iOS
+      html += `<div class="hr-line" style="top:${h * HOUR_H}px"><span>${nearNow ? '' : `${pad2(h)}:00`}</span></div>`;
+    }
     for (const e of sortedEvents()) {
       const s = toMin(e.start), en = Math.max(toMin(e.end), s + 15);
       const past = en <= now;
@@ -103,18 +104,14 @@ const Calendar = (() => {
     if (toMin(end) <= toMin(start)) end = `${pad2(Math.min(23, +start.slice(0, 2) + 1))}:${start.slice(3)}`;
     const data = { title: f.get('title').trim(), location: f.get('location').trim(), start, end, setting: f.get('setting') || 'unknown' };
     const id = sheet.dataset.id;
-    const events = State.get().events;
-    State.set({
-      events: id ? events.map((x) => (x.id === id ? { ...x, ...data } : x))
-                 : [...events, { id: `e${Date.now().toString(36)}`, ...data }],
-    });
+    State.addEvent(id ? { id, ...data } : data); // BP.addEvent: same id replaces, no id = new
     closeEditor();
   });
   sheet.addEventListener('click', (evt) => {
     const act = evt.target.closest('[data-act]')?.dataset.act;
     if (act === 'cancel') closeEditor();
     if (act === 'delete') {
-      State.set({ events: State.get().events.filter((x) => x.id !== sheet.dataset.id) });
+      State.removeEvent(sheet.dataset.id);
       closeEditor();
     }
     if (evt.target === sheet) closeEditor(); // tap the dimmed backdrop
@@ -131,7 +128,7 @@ const Calendar = (() => {
     if (e.detail.name === 'calendar') { renderHeader(); renderGrid(); scrollToNow(); }
     else closeEditor();
   });
-  State.subscribe(renderGrid);
+  State.subscribe(() => renderGrid());
 
   renderHeader(); renderGrid();
   return { openEditor };

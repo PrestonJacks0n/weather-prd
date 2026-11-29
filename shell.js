@@ -112,38 +112,66 @@ const Shell = (() => {
   sheet.className = 'sheet-wrap onboard';
   weather.appendChild(sheet);
 
+  // Four one-tap steps. Answers map 1:1 onto BP.saveOnboarding() (lib/storage.js):
+  //   calibration (too_cold | just_right | too_hot, against today's feels-like), clothingWeight
+  //   (light | medium | heavy), sunSensitive; then calendar permission (demo state).
+  // Nothing is saved until the last step, so quitting midway shows onboarding again next time.
+  let answers = {};
+  const STEP_COUNT = 4;
   function showOnboarding(step = 1) {
-    const comfortBtn = (v, t, sub) => `<button class="choice" data-comfort="${v}"><b>${t}</b><span>${sub}</span></button>`;
-    sheet.innerHTML = step === 1 ? `
-      <div class="sheet">
-        <div class="sheet-ico">${UI_ICONS.sparkle}</div>
+    if (step === 1) answers = {};
+    const feels = CITIES[0].details.feels.value;
+    const btn = (k, v, t, sub, cls = '') => `<button class="choice ${cls}" data-k="${k}" data-v="${v}"><b>${t}</b>${sub ? `<span>${sub}</span>` : ''}</button>`;
+    const dots = `<div class="steps">${Array.from({ length: STEP_COUNT }, (_, i) => `<i class="${i < step ? 'on' : ''}"></i>`).join('')}</div>`;
+    const steps = {
+      1: `<div class="sheet-ico">${UI_ICONS.sparkle}</div>
         <h2>Personalize Be Prepared</h2>
-        <p>Compared to most people, how do you usually feel outside?</p>
+        <p>Right now it feels like <b>${feels}°</b> in ${CITIES[0].name}. How does that feel to you?</p>
         <div class="choices">
-          ${comfortBtn('cold', 'I run cold', 'Often reach for a jacket')}
-          ${comfortBtn('neutral', 'About average', 'Comfortable most days')}
-          ${comfortBtn('warm', 'I run warm', 'Heat gets to me fast')}
-        </div>
-      </div>` : `
-      <div class="sheet">
-        <div class="sheet-ico">${APP_ICONS.calendar()}</div>
-        <h2>Allow “Weather” to read your calendar?</h2>
-        <p>Weather uses event times and locations to tailor what to wear and bring. Events never leave this device in the prototype.</p>
+          ${btn('calibration', 'too_cold', 'Too cold', 'I’d want a jacket')}
+          ${btn('calibration', 'just_right', 'Just right', 'Comfortable as is')}
+          ${btn('calibration', 'too_hot', 'Too warm', 'I’d want to cool off')}
+        </div>`,
+      2: `<div class="sheet-ico">${UI_ICONS.layers}</div>
+        <h2>What do you usually wear?</h2>
+        <p>On a typical day, how heavy is your go-to outfit?</p>
+        <div class="choices">
+          ${btn('clothingWeight', 'light', 'Light', 'T-shirts, shorts, thin fabrics')}
+          ${btn('clothingWeight', 'medium', 'Medium', 'Long sleeves, jeans, light jacket')}
+          ${btn('clothingWeight', 'heavy', 'Heavy', 'Sweaters, coats, layers')}
+        </div>`,
+      3: `<div class="sheet-ico">${UI_ICONS.sunscreen}</div>
+        <h2>Do you sunburn easily?</h2>
+        <p>If yes, we’ll remind you about sunscreen at a lower UV level.</p>
         <div class="choices row">
-          <button class="choice" data-cal="no"><b>Don’t Allow</b></button>
-          <button class="choice primary" data-cal="yes"><b>Allow</b></button>
-        </div>
-      </div>`;
+          ${btn('sunSensitive', 'no', 'No')}
+          ${btn('sunSensitive', 'yes', 'Yes')}
+        </div>`,
+      4: `<div class="sheet-ico">${APP_ICONS.calendar()}</div>
+        <h2>Allow “Weather” to read your calendar?</h2>
+        <p>Weather uses event times and locations to tailor what to wear and bring. In this prototype, events never leave this device.</p>
+        <div class="choices row">
+          ${btn('cal', 'no', 'Don’t Allow')}
+          ${btn('cal', 'yes', 'Allow', '', 'primary')}
+        </div>`,
+    };
+    sheet.innerHTML = `<div class="sheet">${dots}${steps[step]}</div>`;
+    sheet.dataset.step = step;
     sheet.classList.add('open');
   }
   sheet.addEventListener('click', (e) => {
-    const c = e.target.closest('[data-comfort]');
-    if (c) { State.setProfile({ comfort: c.dataset.comfort }); showOnboarding(2); return; }
-    const k = e.target.closest('[data-cal]');
-    if (k) {
-      State.setProfile({ calendarAccess: k.dataset.cal === 'yes' });
-      State.set({ onboarded: true });
+    const b = e.target.closest('[data-k]');
+    if (!b) return;
+    const { k, v } = b.dataset;
+    const step = +sheet.dataset.step;
+    if (k === 'sunSensitive') answers.sunSensitive = v === 'yes';
+    else if (k !== 'cal') answers[k] = v;
+    if (k === 'cal') {
+      State.saveOnboarding(answers);
+      State.setCalendarAccess(v === 'yes');
       sheet.classList.remove('open');
+    } else {
+      showOnboarding(step + 1);
     }
   });
 
@@ -152,9 +180,9 @@ const Shell = (() => {
     if (e.detail.name === 'lock') renderLock();
   });
 
-  State.subscribe((s, patch) => {
+  State.subscribe((what) => {
     renderClock(); renderLock();
-    if (patch.reset) { sheet.classList.remove('open'); go('lock'); }
+    if (what.reset) { sheet.classList.remove('open'); go('lock'); }
   });
 
   renderLock(); renderHome(); renderClock();

@@ -1,40 +1,70 @@
-// Shared demo state: onboarding profile, calendar events, current scenario, feedback.
-// Kept in localStorage so an accidental refresh mid-demo doesn't wipe it;
-// "Reset demo" in the presenter panel (or State.reset()) starts over.
-// No backend and no accounts: everything lives in this browser only.
+// Demo state for the UI. Thin layer over the Be Prepared data layer (lib/storage.js → BP):
+//   • prefs, feedback and calendar events are stored ONLY through BP (bp.prefs.v1 / bp.feedback.v1 / bp.events.v1)
+//   • this file adds the demo-only bits BP doesn't own: current scenario + calendar permission (bp.demo.v1)
+//   • State.subscribe() lets the shell, calendar and presenter re-render after any change
+// No backend and no accounts: everything lives in this browser. "Reset demo" clears it all.
 
-const STORE_KEY = 'wx-demo-v1';
-
+const DEMO_KEY = 'bp.demo.v1';
 const BASE_CITY0 = CITIES[0];                 // default LA page from data.js
 const scenarioCityCache = {};
 const scenarioById = (id) => SCENARIOS.find((s) => s.id === id) || SCENARIOS[0];
-const cloneEvents = (evs) => evs.map((e, i) => ({ id: `e${Date.now().toString(36)}${i}`, ...e }));
+// BP.setEvents drops events without an id, so give scenario events stable ones.
+const seedEvents = (sc) => BP.setEvents(sc.events.map((e, i) => ({ id: `${sc.id}-${i}`, ...e })));
 
 const State = (() => {
-  const fresh = () => ({
-    version: 1,
-    onboarded: false,
-    profile: { comfort: null, calendarAccess: null }, // comfort: 'cold' | 'neutral' | 'warm'
-    scenarioId: SCENARIOS[0].id,
-    events: cloneEvents(SCENARIOS[0].events),
-    feedback: [],                                     // [{ date, eventId?, rating: 'cold' | 'right' | 'hot' | 'burned' }]
-  });
+  const readDemo = () => {
+    try { return JSON.parse(localStorage.getItem(DEMO_KEY)) || null; } catch { return null; }
+  };
+  const writeDemo = (d) => { try { localStorage.setItem(DEMO_KEY, JSON.stringify(d)); } catch { /* blocked storage */ } };
 
-  let s;
-  try { s = JSON.parse(localStorage.getItem(STORE_KEY)); } catch { s = null; }
-  if (!s || s.version !== 1) s = fresh();
+  // First run in this browser: seed the default scenario's events.
+  let demo = readDemo();
+  if (!demo) {
+    demo = { scenarioId: SCENARIOS[0].id, calendarAccess: null };
+    writeDemo(demo);
+    seedEvents(SCENARIOS[0]);
+  }
 
   const subs = new Set();
-  const save = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch { /* private mode etc. */ } };
-  const emit = (patch) => subs.forEach((fn) => fn(s, patch));
+  const emit = (what) => subs.forEach((fn) => fn(what));
 
   return {
-    get: () => s,
-    set(patch) { s = { ...s, ...patch }; save(); emit(patch); },
-    setProfile(patch) { this.set({ profile: { ...s.profile, ...patch } }); },
+    /** Snapshot for rendering. prefs/events/feedback come straight from BP. */
+    get() {
+      const prefs = BP.getPrefs();
+      return {
+        scenarioId: demo.scenarioId,
+        calendarAccess: demo.calendarAccess,       // null = never asked, true/false = answered
+        prefs,
+        onboarded: prefs.onboardedAt !== null,
+        events: BP.getEvents(),
+        feedback: BP.getFeedback(),
+      };
+    },
     subscribe(fn) { subs.add(fn); return () => subs.delete(fn); },
+
+    setDemo(patch) { demo = { ...demo, ...patch }; writeDemo(demo); emit({ demo: patch }); },
+    setCalendarAccess(v) { this.setDemo({ calendarAccess: !!v }); },
+
+    /** answers: { clothingWeight, calibration, sunSensitive }. Calibrated against the current feels-like. */
+    saveOnboarding(answers) { BP.saveOnboarding(answers, CITIES[0].details.feels.value); emit({ prefs: true }); },
+    setPrefs(patch) { BP.setPrefs(patch); emit({ prefs: true }); },
+    addFeedback(entry) {
+      const d = CITIES[0].details;
+      const e = BP.addFeedback({ feelsLikeF: d.feels.value, uv: d.uv.value, humidity: d.humidity.value, ...entry });
+      emit({ feedback: true });
+      return e;
+    },
+
+    addEvent(ev) { const e = BP.addEvent(ev); emit({ events: true }); return e; },   // same id = replace
+    removeEvent(id) { BP.removeEvent(id); emit({ events: true }); },
+    setEvents(list) { BP.setEvents(list); emit({ events: true }); },
+
     reset() {
-      s = fresh(); save();
+      BP.resetAll();
+      demo = { scenarioId: SCENARIOS[0].id, calendarAccess: null };
+      writeDemo(demo);
+      seedEvents(SCENARIOS[0]);
       applyScenarioCity();
       if (typeof renderWeather === 'function') renderWeather();
       emit({ reset: true });
@@ -50,24 +80,26 @@ function applyScenarioCity() {
 }
 applyScenarioCity(); // runs before app.js renders
 
-// Switch scenario: new forecast + that scenario's calendar events.
+// Switch scenario: new forecast + that scenario's calendar events. Prefs and feedback are kept.
 function loadScenario(id) {
   const sc = scenarioById(id);
-  State.get().scenarioId = sc.id; // so applyScenarioCity sees it before subscribers run
-  applyScenarioCity();
+  seedEvents(sc);
+  State.setDemo({ scenarioId: sc.id }); // emits after the events are in place…
+  applyScenarioCity();                  // …but CITIES[0] must update before anyone re-renders,
   if (typeof renderWeather === 'function') renderWeather();
-  State.set({ scenarioId: sc.id, events: cloneEvents(sc.events) });
+  State.setDemo({});                    // so emit once more now that the forecast is swapped
 }
 
 /* ---------- helpers shared by shell / calendar / AI layer ---------- */
 const pad2 = (n) => String(n).padStart(2, '0');
-const toMin = (hhmm) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
+const toMin = (hhmm) => { const [h, m] = String(hhmm).split(':').map(Number); return (h || 0) * 60 + (m || 0); };
 const nowMin = () => CITIES[0].nowHour * 60 + CITIES[0].nowMinute;
 const clockText = () => `${pad2(CITIES[0].nowHour)}:${pad2(CITIES[0].nowMinute)}`;
-const sortedEvents = () => [...State.get().events].sort((a, b) => toMin(a.start) - toMin(b.start));
+const sortedEvents = () => BP.getEvents().sort((a, b) => toMin(a.start) - toMin(b.start));
 
 // Everything the AI briefing needs, in one plain object. The LLM call should send
 // this (plus the rules-layer safety flags) and nothing it can't trace back here.
+// Raw forecast values are for safety checks; personalFeelsLike is for clothing advice only.
 function briefingContext() {
   const s = State.get();
   const c = CITIES[0];
@@ -75,7 +107,7 @@ function briefingContext() {
   const now = nowMin();
   const hourAt = (h) => c.hourly.find((x) => x.hour === h);
 
-  const events = s.profile.calendarAccess === false ? [] : sortedEvents().map((e) => {
+  const events = !s.calendarAccess ? [] : sortedEvents().map((e) => {
     const start = toMin(e.start), end = toMin(e.end);
     const past = end <= now;
     const forecast = [];
@@ -89,17 +121,18 @@ function briefingContext() {
   });
 
   return {
-    profile: { comfort: s.profile.comfort || 'unknown', calendarAccess: !!s.profile.calendarAccess },
+    profile: { ...BP.buildPrefsContext(), calendarAccess: !!s.calendarAccess, onboarded: s.onboarded },
     location: c.name,
     now: clockText(),
     today: {
       temp: c.temp, condition: c.condition, hi: c.hi, lo: c.lo,
-      feelsLike: d.feels.value, uv: d.uv.value, uvLabel: d.uv.label,
+      feelsLike: d.feels.value,
+      personalFeelsLike: BP.getPersonalFeelsLike(d.feels.value),
+      uv: d.uv.value, uvLabel: d.uv.label, sunThreshold: BP.getUserSunThreshold(),
       humidity: d.humidity.value, wind: d.wind.speed, gusts: d.wind.gusts,
       chanceOfRain: c.daily[0].pop,
     },
     alerts: c.alerts,
     events,
-    recentFeedback: s.feedback.slice(-5),
   };
 }
