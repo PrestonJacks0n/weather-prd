@@ -58,6 +58,9 @@ The demo is a whole phone: **lock screen → home screen → Weather or Calendar
 | `lib/comfort.js` | Pure functions: `computeOffset`, `deriveSunSensitive`, `getSunThreshold`, `applyOffset`. **Safety guardrail lives here.** |
 | `lib/storage.js` | localStorage wrapper for prefs, feedback and events, plus onboarding/feedback/event mutators and `buildPrefsContext()`. |
 | `tests/data-layer.test.js` | Node built-in test runner, no dependencies: `node --test 'tests/*.test.js'`. |
+| `config.js` | `window.BP_CONFIG = { suggestUrl }`, the public URL of the Worker. **Not in `index.html` yet.** |
+| `worker/` | Cloudflare Worker `be-prepared-suggest`: a locked-down proxy to the Anthropic API. Its own `package.json` (ESM), `wrangler.jsonc`, `src/`, `test/`. See "Suggest Worker" below. |
+| `.gitignore` | Ignores `.dev.vars*`, `.env*`, `.wrangler/`, `node_modules/` at any depth. |
 
 ### Data shape (output of `makeCity`)
 ```js
@@ -99,6 +102,55 @@ section.page
   - A `got_burned` rating turns `sunSensitive` on permanently. `setPrefs({sunSensitive:false})` can't override it; only `resetAll()` / `resetPrefs()` can.
 - **LLM context:** `buildPrefsContext()` sends `{clothingWeight, offsetF, sunSensitive, recentRatings}` with counts over the last 10 entries. Never send the raw feedback log.
 
+### Suggest Worker (`worker/`)
+The site is static (to be hosted on Vercel), so the browser can't hold an API key. The browser POSTs to this Worker, and the Worker calls Anthropic using a key stored as a Cloudflare secret.
+
+- **Files:**
+  - `src/index.js`: entry point.
+  - `src/handler.js`: request flow; takes injected `fetch` and timeout so Node tests can run it.
+  - `src/lib.js`: pure checks (origin allowlist, body validation, upstream payload, response shaping).
+  - `test/worker.test.js`: 18 Node tests with a fake upstream.
+- **Commands** (run from `worker/`; nothing installed globally):
+  - `npm test`
+  - `npx wrangler dev` (local, reads `worker/.dev.vars`)
+  - `npx wrangler deploy`
+- **Deployed URL:** _not deployed yet_.
+- **Contract** (`POST /suggest`):
+  - Request: `{ system: string, user: string }`. Both must be non-empty strings, ≤ 12 KB combined (UTF-8). Any other field is **ignored**.
+  - 200: `{ text, model, usage: { input_tokens, output_tokens }, latencyMs, stopReason }`. `stopReason: "max_tokens"` means `text` was cut off.
+  - Errors are `{ error }`:
+
+    | Status | `error` | When |
+    |---|---|---|
+    | 400 | `bad_request` | Invalid body |
+    | 403 | `forbidden` | Origin not allowed |
+    | 404 | `not_found` | Any other route or method |
+    | 504 | `timeout` | Upstream took more than 15 s |
+    | 502 | `upstream_error` | Upstream failure, refusal or empty answer |
+    | 503 | `upstream_error` | Upstream 429/529; retryable |
+    | 500 | `upstream_error` | Secret missing |
+- **Lockdown rules** (do not loosen without recording a decision):
+  1. **One route.** Only `POST /suggest` plus its `OPTIONS` preflight. Everything else is 404.
+  2. **Origin allowlist.** Comes from the `ALLOWED_ORIGINS` var in `wrangler.jsonc` (exact origins, or `scheme://host:*` for any port).
+     - Default: `http://localhost:*`, `http://127.0.0.1:*`, `https://REPLACE-ME.vercel.app`.
+     - Any other Origin, a missing Origin, or `null` (e.g. the page opened as `file://`) gets 403 **with no CORS headers**, and the upstream is never called.
+     - Vercel *preview* URLs aren't allowed unless added.
+     - The Origin check stops other websites, not scripts: `curl` can fake an Origin. Add rate limiting if abuse becomes a concern.
+  3. **Pinned upstream.** `claude-haiku-5-5`, `max_tokens: 700`, `output_config.effort: "low"`, `anthropic-version: 2023-06-01`, 15 s AbortController timeout. The client can't change any of these.
+     - **No `temperature`:** Haiku 5.5 returns a 400 for any value other than 1.
+     - **Effort is pinned to `low`** because thinking counts toward `max_tokens`.
+     - The response is read by block type (`text` only), so leading thinking blocks are skipped.
+  4. **Size limits.** The body is read with a 16 KB cap (it doesn't rely on Content-Length alone). `system` + `user` ≤ 12 KB.
+  5. **Logs are metadata only:** status, error class, upstream status, latency, token counts. Never the key, request headers, prompts, or upstream error bodies; a test enforces this.
+- **Secret handling (hard rule for every agent):**
+  - The Anthropic API key exists **only** as the Cloudflare secret `ANTHROPIC_API_KEY`.
+  - Never write it into any file, config, commit, test, log or chat, and never ask the user to paste it.
+  - To set or rotate it, tell the user to run `npx wrangler secret put ANTHROPIC_API_KEY` from `worker/` in their own terminal.
+  - Local dev reads `worker/.dev.vars` (gitignored). The user creates that file themselves; agents don't create or read it.
+  - If Cloudflare auth is needed, the user runs `npx wrangler login` themselves.
+- **Client config:** `config.js` → `window.BP_CONFIG.suggestUrl`. That URL is **public by design**: it ships to every browser, and only the Worker holds the key.
+- **Local testing from the site:** serve the site over http (e.g. `npx serve .` → `http://localhost:3000`) rather than opening it as a file. A `file://` page sends `Origin: null`, which the Worker rejects.
+
 ### Interactions
 - **Swipe between cities:** `.pages` horizontal scroll-snap; page dots and ←/→ keys also work. `applyTheme(i)` swaps the sky/card CSS vars.
 - **Collapsing header:** a scroll listener sets `--p = scrollTop/190` (via rAF). CSS derives every header transform and opacity from `--p`. Overscroll sets `--pull`.
@@ -126,6 +178,7 @@ section.page
 - Keep it dependency-free unless there's a strong reason (note the reason here if you add one).
 - **Non-UI logic goes in `lib/`** as dual-mode (browser `BP.*` + Node `require`) modules, with tests in `tests/`. Run the tests before finishing any change to `lib/`.
 - Persisted keys are versioned (`.v1`). If a stored shape changes incompatibly, bump to `.v2` rather than migrating in place.
+- **Secrets never enter the repo or the chat.** See "Secret handling" under Suggest Worker. Run `cd worker && npm test` before finishing any change to `worker/`.
 
 ## 5. Status
 
@@ -138,10 +191,17 @@ section.page
 - Calendar app with day timeline and add/edit/delete events tagged Indoor / Outdoor / Not sure (stored via `BP`).
 - Onboarding (calibration → clothing weight → sunburns easily → calendar permission), saved with `BP.saveOnboarding`.
 - 4 demo scenarios (typical LA day, beach + heat advisory, rainy commute, ambiguous events) and a presenter panel: profile controls, simulated feedback (shows `offsetF` learning), live `briefingContext()`.
+- **Suggest Worker** (`worker/`): locked-down Anthropic proxy with 18 passing tests. Not deployed yet. `config.js` has an empty `suggestUrl` placeholder.
 
 **Open / ideas**
 - [ ] Real Be Prepared copy and logic. Use `rankTiles()` and the safety rules in `lib/comfort.js` (rules layer runs on **raw** values and its tiles are merged in *after* the LLM so they can't be dropped).
-- [ ] **LLM call** via a small serverless proxy (e.g. Cloudflare Worker) so the API key isn't in this public repo. Send `briefingContext()` + rule tiles; get back tiles `{type, title?, detail}` + `headline`, `needs_clarification`. Set `c.prep`, then `renderWeather()`.
+- [ ] **LLM call: wire the client to the Suggest Worker.** The proxy now exists (`worker/`; see "Suggest Worker" above).
+  - Remaining client work: build `{ system, user }` from `briefingContext()` + rule tiles, then POST to `BP_CONFIG.suggestUrl`.
+  - The Worker returns free `text`, so the system prompt must ask for JSON (tiles `{type, title?, detail}` + `headline`, `needs_clarification`), and the client parses `text` and handles a parse failure.
+  - Set `c.prep`, then `renderWeather()`.
+- [ ] Deploy the Worker (secret not set yet). Then replace `https://REPLACE-ME.vercel.app` in `worker/wrangler.jsonc` with the real Vercel domain and redeploy.
+- [ ] Fill `config.js` `suggestUrl`, then add `<script src="config.js">` to `index.html` when the UI calls the Worker.
+- [ ] Optional: rate limiting on the Worker (the Origin check alone doesn't stop scripts).
 - [ ] Map preset `icon` keys (`alert`, `sun`, `heat`, `cold`, `snow`, `ice`, `layers`, `rain`, `wind`, `water`, `air`, `sparkles`) to SVGs in `icons.js`. Only `layers` exists today.
 - [ ] Show `alerts` in the Weather UI (the real app shows a severe-weather card at the top).
 - [ ] Real post-event check-in in the phone UI (notification after an event ends → `State.addFeedback`). The presenter panel can already simulate ratings.
@@ -166,10 +226,15 @@ section.page
 | 2026-11-29 | Shell/calendar/presenter styles in `shell.css`, not `styles.css` | Two people editing in parallel; separate files avoid merge conflicts. |
 | 2026-11-29 | `TODAY_INDEX` = real weekday | 10-day list labels match the Calendar app's date. |
 | 2026-11-29 | `state.js` is a thin layer over `BP`, not its own store | One source of truth for prefs/events/feedback; keeps the tested guardrails in charge. Only `scenarioId` + `calendarAccess` live in `bp.demo.v1`. |
+| 2026-11-29 | Suggestions go through a Cloudflare Worker, not the browser | A static site can't hold a secret. The Worker pins the model and params, so it isn't a general Claude proxy. |
+| 2026-11-29 | Worker sends no `temperature` (the spec asked for 0.3) and pins `effort: "low"` | `claude-haiku-5-5` returns a 400 for any `temperature` other than 1. Thinking is on by default and counts toward the 700-token cap. |
+| 2026-11-29 | Worker uses raw `fetch`, not the Anthropic SDK | Keeps it dependency-free, matching the repo; it makes one fixed call. |
+| 2026-11-29 | Upstream 429/529 → 503; other failures → 502; the response adds `stopReason` | Lets the client retry when the API is rate-limited or overloaded, and lets the eval table spot truncated answers. |
 
 ## 7. Changelog
 Newest first. Format: `YYYY-MM-DD — who/where — what changed`.
 
+- 2026-11-29 — Claude Code (Mac) — Added Suggest Worker (`worker/`: wrangler.jsonc, src/index.js, src/handler.js, src/lib.js, test/worker.test.js, package.json), root `config.js` and `.gitignore`. No UI changes. Secret not yet set; not yet deployed.
 - 2026-11-29 — Claude (cloud, for Preston) — Merged main and rebuilt `state.js` on top of `BP`: onboarding now uses `BP.saveOnboarding` (calibration, clothing weight, sun sensitivity), calendar uses `BP` events, presenter edits `BP` prefs and simulates feedback. Added `lib/*.js` script tags.
 - 2026-11-29 — Claude (cloud, for Preston) — Added phone shell (lock/home, transitions, home indicator), Calendar app, onboarding, `State` + `briefingContext()`, demo scenarios, presenter panel (`shell.js`, `calendar.js`, `state.js`, `scenarios.js`, `presenter.js`, `shell.css`). `app.js`: mount wrapped in `renderWeather()`, `fit()` accounts for panel. `data.js`: `alerts` field, real `TODAY_INDEX`. Fixed phone frame sitting low / clipped on short windows.
 - 2026-11-29 — Claude Code (Mac) — Added the Be Prepared data layer (`lib/presets.js`, `lib/comfort.js`, `lib/storage.js`) and `tests/data-layer.test.js`. No UI changes.

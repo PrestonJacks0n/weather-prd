@@ -1,0 +1,18 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "be-prepared-suggest",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+
+  // Plain (non-secret) config. Comma-separated. Exact origins, or scheme://host:* for any port.
+  // Replace REPLACE-ME with the real Vercel domain, then redeploy.
+  "vars": {
+    "ALLOWED_ORIGINS": "http://localhost:*,http://127.0.0.1:*,https://REPLACE-ME.vercel.app"
+  }
+
+  // ANTHROPIC_API_KEY is a SECRET and must never appear in this file.
+  //   Production:  npx wrangler secret put ANTHROPIC_API_KEY
+  //   Local dev:   put it in worker/.dev.vars (gitignored)
+}

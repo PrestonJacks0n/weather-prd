@@ -1,0 +1,14 @@
+# Secrets — never commit (local Worker dev reads these)
+.dev.vars
+.dev.vars.*
+.env
+.env.*
+
+# Wrangler local state / build output
+.wrangler/
+
+# Dependencies
+node_modules/
+
+# OS
+.DS_Store
