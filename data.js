@@ -89,6 +89,7 @@ function makeCity(o) {
     temp: o.temp, condition: o.condition, hi: o.hi, lo: o.lo,
     nowHour: o.nowHour, nowMinute: o.nowMinute ?? 35,
     hourly, daily,
+    prep: o.prep || DEFAULT_PREP,
     details: Object.assign({
       aqi: { value: 42, label: 'Good', desc: 'Air quality index is 42, which is similar to yesterday at about this time.' },
       wind: { speed: o.wind, gusts: o.wind + 3, deg: 230, dir: 'SW' },
@@ -104,6 +105,16 @@ function makeCity(o) {
     }, o.details || {}),
   };
 }
+
+// Placeholder copy for the "Be prepared" card — replace with generated advice later.
+const DEFAULT_PREP = {
+  headline: 'Placeholder: a one-line summary of how to prepare for today.',
+  items: [
+    { icon: 'layers', title: 'Wear layers', detail: 'Placeholder detail' },
+    { icon: 'umbrella', title: 'Bring umbrella', detail: 'Placeholder detail' },
+    { icon: 'sunscreen', title: 'Sunscreen', detail: 'Placeholder detail' },
+  ],
+};
 
 const CITIES = [
   makeCity({

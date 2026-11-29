@@ -41,6 +41,11 @@ const UI_ICONS = {
   segWind: `<svg viewBox="0 0 22 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 8h11a2.5 2.5 0 1 0-2.5-2.5"/><path d="M2 11.5h15a2.5 2.5 0 1 1-2.5 2.5"/><path d="M4 15h6"/></svg>`,
   drop: `<svg viewBox="0 0 20 20"><path fill="currentColor" d="M10 2.5c2.6 3.6 5 6.6 5 9.4a5 5 0 0 1-10 0c0-2.8 2.4-5.8 5-9.4z"/></svg>`,
   arrowUp: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 17V4M4.5 9.5 10 4l5.5 5.5"/></svg>`,
+  // "Be prepared" suggestion glyphs
+  layers: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M9 3.5 5 5.5 2.5 10l2.5 1.5L6.5 9v11.5h11V9l1.5 2.5 2.5-1.5L19 5.5l-4-2a3 3 0 0 1-6 0z"/></svg>`,
+  umbrella: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12a9.5 9.5 0 0 1 19 0c-1.2-1-2.6-1-3.8 0-1.2-1-2.6-1-3.8 0-1.2-1-2.6-1-3.8 0-1.2-1-2.6-1-3.8 0-1.2-1-2.6-1-3.8 0z"/><path d="M12 2.5v1M12 12v6.5a2 2 0 0 1-4 0"/></svg>`,
+  sunscreen: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="8" width="8" height="13" rx="2.5"/><path d="M8.5 8V5.5h4V8M9.5 5.5V3h2v2.5"/><circle cx="10.5" cy="14.5" r="2"/><path d="M18.5 4v1.6M18.5 10.4V12M15.3 8h-1.1M22.8 8h-1.6M16.2 5.7l1 1M20.8 10.3l-1-1M20.8 5.7l-1 1"/></svg>`,
+  sparkle: `<svg viewBox="0 0 16 16" fill="currentColor"><path d="M7 1.5c.4 2.8 1.7 4.1 4.5 4.5C8.7 6.4 7.4 7.7 7 10.5 6.6 7.7 5.3 6.4 2.5 6 5.3 5.6 6.6 4.3 7 1.5z"/><path d="M12.5 9.5c.2 1.4.9 2.1 2.3 2.3-1.4.2-2.1.9-2.3 2.3-.2-1.4-.9-2.1-2.3-2.3 1.4-.2 2.1-.9 2.3-2.3z"/></svg>`,
   // section label glyphs
   aqi: `<svg viewBox="0 0 16 16" fill="currentColor">${[3, 6.3, 9.7, 13].map((x) => [3, 6.3, 9.7, 13].map((y) => `<circle cx="${x}" cy="${y}" r="${(x === 3 || x === 13) && (y === 3 || y === 13) ? 0.6 : 1}"/>`).join('')).join('')}</svg>`,
   wind: `<svg viewBox="0 0 22 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 8h11a2.5 2.5 0 1 0-2.5-2.5"/><path d="M2 11.5h15a2.5 2.5 0 1 1-2.5 2.5"/><path d="M4 15h6"/></svg>`,

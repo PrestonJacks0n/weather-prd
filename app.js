@@ -127,6 +127,22 @@ function forecastCard(c, idx) {
   <div class="card daily">${dailyHTML(c, mode)}</div>`;
 }
 
+/* ---------- "Be prepared" overview (sits above Conditions) ---------- */
+function prepCard(c) {
+  const p = c.prep;
+  return `<div class="card pad prep">
+    ${label('sparkle', 'Be Prepared')}
+    <p class="prep-head">${p.headline}</p>
+    <div class="prep-items">${p.items.map((it) => `
+      <div class="prep-item">
+        <span class="prep-ico">${UI_ICONS[it.icon] || ''}</span>
+        <span class="prep-title">${it.title}</span>
+        <span class="prep-detail">${it.detail}</span>
+      </div>`).join('')}
+    </div>
+  </div>`;
+}
+
 /* ---------- detail tiles ---------- */
 function aqiCard(a) {
   const pos = Math.min(100, (a.value / 300) * 100);
@@ -287,7 +303,7 @@ function detailsHTML(c) {
 function pageHTML(c, idx) {
   return `<section class="page" data-idx="${idx}">
     <div class="scroller">
-      <div class="content">${forecastCard(c, idx)}${detailsHTML(c)}</div>
+      <div class="content">${prepCard(c)}${forecastCard(c, idx)}${detailsHTML(c)}</div>
     </div>
     <header class="header">
       <h1 class="city">${c.name}</h1>

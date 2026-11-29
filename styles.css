@@ -245,6 +245,20 @@ svg { display: block; }
 .swap { animation: swap .28s ease-out; }
 @keyframes swap { from { opacity: .35; } }
 
+/* ---------- be prepared card ---------- */
+.prep-head { font-size: 17px; line-height: 22px; font-weight: 600; margin: 10px 0 14px; letter-spacing: -.1px; }
+.prep-items { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.prep-item {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  padding: 12px; border-radius: 14px;
+  background: rgba(255,255,255,.1);
+  box-shadow: inset 0 .5px 0 rgba(255,255,255,.2);
+}
+.prep-ico { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.16); margin-bottom: 6px; }
+.prep-ico svg { width: 19px; height: 19px; }
+.prep-title { font-size: 15px; line-height: 19px; font-weight: 600; }
+.prep-detail { font-size: 13px; line-height: 17px; color: var(--secondary); }
+
 /* ---------- detail cards ---------- */
 .scale { position: relative; height: 5px; border-radius: 3px; margin: 14px 0 12px; }
 .scale b {
