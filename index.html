@@ -7,10 +7,13 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Weather prototype</title>
   <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="shell.css" />
 </head>
 <body>
   <div class="stage">
     <div class="device">
+      <!-- ===== Weather app (app.js) ===== -->
+      <section class="screen app" data-screen="weather" id="app-weather">
       <!-- sky -->
       <div class="sky">
         <div class="sun"></div>
@@ -27,9 +30,24 @@
 
       <div class="pages"></div>
 
+      <!-- bottom toolbar -->
+      <nav class="toolbar">
+        <button class="glass circ" aria-label="Map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 6.5 8.5 4l7 2.5L21 4v13.5L15.5 20l-7-2.5L3 20z"/><path d="M8.5 4v13.5M15.5 6.5V20"/></svg></button>
+        <div class="glass pill dots"></div>
+        <button class="glass circ" aria-label="Locations"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="4.5" cy="6" r="1" fill="currentColor"/><circle cx="4.5" cy="12" r="1" fill="currentColor"/><circle cx="4.5" cy="18" r="1" fill="currentColor"/><path d="M9 6h11M9 12h11M9 18h11"/></svg></button>
+      </nav>
+      </section>
+
+      <!-- ===== Calendar app (calendar.js) ===== -->
+      <section class="screen app" data-screen="calendar" id="app-calendar"></section>
+
+      <!-- ===== Home screen + lock screen (shell.js) ===== -->
+      <section class="screen" data-screen="home" id="home"></section>
+      <section class="screen" data-screen="lock" id="lock"></section>
+
       <!-- status bar -->
       <div class="statusbar" aria-hidden="true">
-        <div class="sb-time">09:35 <svg viewBox="0 0 16 16"><path fill="currentColor" d="M14.2 1.8 1.9 7.1c-.6.3-.5 1.1.1 1.2l5.2 1 1 5.2c.1.6.9.7 1.2.1l5.3-12.3c.2-.4-.2-.8-.5-.5z"/></svg></div>
+        <div class="sb-time"><span class="clock">09:35</span> <svg viewBox="0 0 16 16"><path fill="currentColor" d="M14.2 1.8 1.9 7.1c-.6.3-.5 1.1.1 1.2l5.2 1 1 5.2c.1.6.9.7 1.2.1l5.3-12.3c.2-.4-.2-.8-.5-.5z"/></svg></div>
         <div class="island"></div>
         <div class="sb-right">
           <svg class="sig" viewBox="0 0 20 12"><g fill="currentColor"><circle cx="2" cy="10" r="1.6"/><circle cx="2" cy="6" r="1.6"/><circle cx="7" cy="10" r="1.6"/><circle cx="7" cy="6" r="1.6"/><circle cx="7" cy="2" r="1.6"/><circle cx="12" cy="10" r="1.6"/><circle cx="12" cy="6" r="1.6"/><circle cx="12" cy="2" r="1.6"/><rect x="15.5" y="0.4" width="3.2" height="11.2" rx="1.6"/></g></svg>
@@ -38,17 +56,21 @@
         </div>
       </div>
 
-      <!-- bottom toolbar -->
-      <nav class="toolbar">
-        <button class="glass circ" aria-label="Map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 6.5 8.5 4l7 2.5L21 4v13.5L15.5 20l-7-2.5L3 20z"/><path d="M8.5 4v13.5M15.5 6.5V20"/></svg></button>
-        <div class="glass pill dots"></div>
-        <button class="glass circ" aria-label="Locations"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="4.5" cy="6" r="1" fill="currentColor"/><circle cx="4.5" cy="12" r="1" fill="currentColor"/><circle cx="4.5" cy="18" r="1" fill="currentColor"/><path d="M9 6h11M9 12h11M9 18h11"/></svg></button>
-      </nav>
+      <!-- home indicator: tap (or Esc) to go to the home screen -->
+      <button class="homebar" aria-label="Go to Home Screen"><i></i></button>
     </div>
   </div>
 
+  <!-- Demo controls for the presenter (desktop only, presenter.js) -->
+  <aside class="presenter" aria-label="Demo controls"></aside>
+
   <script src="icons.js"></script>
   <script src="data.js"></script>
+  <script src="scenarios.js"></script>
+  <script src="state.js"></script>
   <script src="app.js"></script>
+  <script src="shell.js"></script>
+  <script src="calendar.js"></script>
+  <script src="presenter.js"></script>
 </body>
 </html>

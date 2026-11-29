@@ -1,0 +1,100 @@
+// Demo scenarios. Each one swaps the first city (the "current location") for a
+// fixed forecast and loads a set of calendar events, so the demo doesn't depend
+// on whatever the real weather happens to be on presentation day.
+//
+// `city` is a makeCity() spec (see data.js). `city: null` keeps the default
+// Los Angeles page built from the screenshots. Treat these values as "the feed":
+// the AI may only phrase advice from them, never invent new numbers.
+//
+// Event shape: { title, location, start: 'HH:MM', end: 'HH:MM', setting: 'indoor' | 'outdoor' | 'unknown' }
+// Times are 24h on today's date, matching the app's 24h clock.
+
+const SCENARIOS = [
+  {
+    id: 'la-today',
+    label: 'Typical LA day',
+    desc: 'Mild, cloudy morning; outdoor walking tour 13:00–15:00',
+    city: null,
+    events: [
+      { title: 'Class', location: 'Anderson School', start: '10:00', end: '11:30', setting: 'indoor' },
+      { title: 'Studio lot walking tour', location: 'Burbank', start: '13:00', end: '15:00', setting: 'outdoor' },
+      { title: 'Dinner with friends', location: 'Santa Monica', start: '19:00', end: '21:00', setting: 'unknown' },
+    ],
+  },
+  {
+    id: 'beach-heat',
+    label: 'Beach day + heat advisory',
+    desc: 'Hot, UV 10, official heat advisory. Safety warning must stay even for "runs warm"',
+    city: {
+      name: 'Santa Monica', kind: 'clear', seed: 31,
+      temp: 84, condition: 'Sunny', hi: 96, lo: 72, nowHour: 9, nowMinute: 10, wind: 6,
+      sunriseH: 7, sunsetH: 17,
+      hourlyTemps: [84, 88, 91, 94, 95, 96, 95, 92, 88, 84, 80, 78, 76, 75, 74, 73, 73, 72, 72, 72, 73, 76, 80, 83],
+      alerts: [{
+        type: 'Heat Advisory', source: 'National Weather Service', severity: 'moderate', until: '20:00',
+        text: 'Heat index values up to 100 expected. Drink plenty of fluids and stay out of the sun when possible.',
+      }],
+      details: {
+        uv: { value: 10, label: 'Very High', desc: 'Use sun protection 10:00-16:00.' },
+        feels: { value: 88, desc: 'Humidity is making it feel warmer.' },
+        humidity: { value: 48, dew: 62 },
+        aqi: { value: 58, label: 'Moderate', desc: 'Air quality index is 58, which is similar to yesterday at about this time.' },
+        averages: { diff: 28, today: 96, avg: 68 },
+        visibility: { value: '10 mi', desc: 'Perfectly clear view.' },
+      },
+    },
+    events: [
+      { title: 'Beach volleyball', location: 'Santa Monica Pier', start: '11:00', end: '15:00', setting: 'outdoor' },
+      { title: 'Grocery run', location: 'Grocery store', start: '17:30', end: '18:15', setting: 'indoor' },
+    ],
+  },
+  {
+    id: 'rainy-commute',
+    label: 'Rainy evening commute',
+    desc: 'Dry now, heavy rain 16:00–20:00, right when you leave class',
+    city: {
+      name: 'Los Angeles', kind: 'rain', theme: 'rain', seed: 44,
+      temp: 55, condition: 'Cloudy', hi: 61, lo: 52, nowHour: 7, nowMinute: 50, wind: 9,
+      sunriseH: 7, sunsetH: 17,
+      hourlyTemps: [55, 56, 57, 58, 59, 60, 61, 61, 60, 59, 57, 56, 55, 54, 54, 53, 53, 52, 52, 52, 52, 53, 54, 55],
+      hourlyIcons: ['cloud', 'cloud', 'cloud', 'cloud', 'cloud', 'cloud', 'cloud', 'cloud', 'cloud',
+        'rain', 'rain', 'rain', 'rain', 'rain', 'cloud', 'cloud', 'cloud', 'cloud', 'cloud', 'cloud', 'cloud', 'cloud', 'cloud', 'cloud'],
+      hourlyPops: [0, 0, 0, 10, 10, 20, 20, 30, 40, 60, 80, 90, 85, 70, 30, 20, 10, 10, 0, 0, 0, 0, 0, 0],
+      hourlyWind: [8, 8, 9, 9, 10, 10, 11, 12, 13, 15, 16, 16, 15, 13, 11, 10, 9, 8, 8, 7, 7, 7, 8, 8],
+      details: {
+        uv: { value: 1, label: 'Low', desc: 'Low for the rest of the day.' },
+        feels: { value: 51, desc: 'Wind is making it feel cooler.' },
+        wind: { speed: 9, gusts: 18, deg: 200, dir: 'SSW' },
+        precip: { value: '0″', desc: '.62″ expected today.' },
+        humidity: { value: 82, dew: 50 },
+        visibility: { value: '6 mi', desc: 'Lower visibility from rain later.' },
+      },
+    },
+    events: [
+      { title: 'Class', location: 'Anderson School', start: '09:00', end: '12:00', setting: 'indoor' },
+      { title: 'Bus home', location: 'Westwood Blvd stop', start: '17:30', end: '18:15', setting: 'outdoor' },
+      { title: 'Walk the dog', location: 'Neighborhood', start: '19:00', end: '19:30', setting: 'outdoor' },
+    ],
+  },
+  {
+    id: 'ambiguous',
+    label: 'Ambiguous events',
+    desc: 'Sunny, UV 6. Events with no indoor/outdoor info, so the AI should ask, not guess',
+    city: {
+      name: 'Los Angeles', kind: 'clear', seed: 52,
+      temp: 63, condition: 'Sunny', hi: 74, lo: 56, nowHour: 8, nowMinute: 20, wind: 4,
+      sunriseH: 7, sunsetH: 17,
+      hourlyTemps: [63, 65, 68, 70, 72, 73, 74, 74, 72, 69, 65, 62, 60, 59, 58, 58, 57, 57, 56, 56, 56, 57, 59, 61],
+      details: {
+        uv: { value: 6, label: 'High', desc: 'Use sun protection 10:00-15:00.' },
+        feels: { value: 63, desc: 'Similar to the actual temperature.' },
+        humidity: { value: 40, dew: 39 },
+      },
+    },
+    events: [
+      { title: 'Coffee with Sam', location: 'Sunset Blvd', start: '10:00', end: '11:00', setting: 'unknown' },
+      { title: 'Study group', location: 'Library', start: '14:00', end: '16:00', setting: 'indoor' },
+      { title: 'Birthday party', location: 'Westwood', start: '20:00', end: '23:00', setting: 'unknown' },
+    ],
+  },
+];
