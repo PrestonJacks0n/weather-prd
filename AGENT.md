@@ -28,6 +28,7 @@ open index.html          # macOS; or open the file in any browser
 
 - Desktop: shown inside a phone frame scaled to fit the window.
 - Width ≤ 520px (a real phone): fills the screen. Good for demos on an actual iPhone.
+- **Hosted:** https://weather-prd-prototype.vercel.app (Vercel, Preston's account, static, public). Not auto-deploying from GitHub yet. Setup and the remaining steps are in **`docs/VERCEL.md`**.
 - Headless screenshot check (Chrome):
   ```sh
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --hide-scrollbars \
@@ -60,6 +61,7 @@ The demo is a whole phone: **lock screen → home screen → Weather or Calendar
 | `tests/data-layer.test.js` | Node built-in test runner, no dependencies: `node --test 'tests/*.test.js'`. |
 | `config.js` | `window.BP_CONFIG = { suggestUrl }`, the public URL of the Worker. **Not in `index.html` yet.** |
 | `worker/` | Cloudflare Worker `be-prepared-suggest`: a locked-down proxy to the Anthropic API. Its own `package.json` (ESM), `wrangler.jsonc`, `src/`, `test/`. See "Suggest Worker" below. |
+| `docs/VERCEL.md` | Vercel hosting: current state, connecting GitHub for auto-deploy (Ale's one-time step), linking the site to the Worker, visibility, costs. |
 | `.gitignore` | Ignores `.dev.vars*`, `.env*`, `.wrangler/`, `node_modules/` at any depth. |
 
 ### Data shape (output of `makeCity`)
@@ -199,7 +201,8 @@ The site is static (to be hosted on Vercel), so the browser can't hold an API ke
   - Remaining client work: build `{ system, user }` from `briefingContext()` + rule tiles, then POST to `BP_CONFIG.suggestUrl`.
   - The Worker returns free `text`, so the system prompt must ask for JSON (tiles `{type, title?, detail}` + `headline`, `needs_clarification`), and the client parses `text` and handles a parse failure.
   - Set `c.prep`, then `renderWeather()`.
-- [ ] Deploy the Worker (secret not set yet). Then replace `https://REPLACE-ME.vercel.app` in `worker/wrangler.jsonc` with the real Vercel domain and redeploy.
+- [ ] Deploy the Worker (secret not set yet). Then replace `https://REPLACE-ME.vercel.app` in `worker/wrangler.jsonc` with the real Vercel domain, **`https://weather-prd-prototype.vercel.app`**, and redeploy.
+- [ ] Connect the Vercel project to GitHub so pushes auto-deploy (Ale installs the Vercel GitHub app on `aleyu0/weather`; steps in `docs/VERCEL.md`).
 - [ ] Fill `config.js` `suggestUrl`, then add `<script src="config.js">` to `index.html` when the UI calls the Worker.
 - [ ] Optional: rate limiting on the Worker (the Origin check alone doesn't stop scripts).
 - [ ] Map preset `icon` keys (`alert`, `sun`, `heat`, `cold`, `snow`, `ice`, `layers`, `rain`, `wind`, `water`, `air`, `sparkles`) to SVGs in `icons.js`. Only `layers` exists today.
@@ -229,10 +232,13 @@ The site is static (to be hosted on Vercel), so the browser can't hold an API ke
 | 2026-11-29 | Suggestions go through a Cloudflare Worker, not the browser | A static site can't hold a secret. The Worker pins the model and params, so it isn't a general Claude proxy. |
 | 2026-11-29 | Worker sends no `temperature` (the spec asked for 0.3) and pins `effort: "low"` | `claude-haiku-5-5` returns a 400 for any `temperature` other than 1. Thinking is on by default and counts toward the 700-token cap. |
 | 2026-11-29 | Worker uses raw `fetch`, not the Anthropic SDK | Keeps it dependency-free, matching the repo; it makes one fixed call. |
+| 2026-11-29 | Vercel hosts the static site only; no env vars or functions in Vercel | The key stays in the Worker (one place). Vercel project is on Preston's free Hobby account. |
 | 2026-11-29 | Upstream 429/529 → 503; other failures → 502; the response adds `stopReason` | Lets the client retry when the API is rate-limited or overloaded, and lets the eval table spot truncated answers. |
 
 ## 7. Changelog
 Newest first. Format: `YYYY-MM-DD — who/where — what changed`.
+
+- 2026-11-29 — Claude (cloud, for Preston) — Deployed `main` to Vercel (https://weather-prd-prototype.vercel.app). Added `docs/VERCEL.md`. No code changes.
 
 - 2026-11-29 — Claude Code (Mac) — Added Suggest Worker (`worker/`: wrangler.jsonc, src/index.js, src/handler.js, src/lib.js, test/worker.test.js, package.json), root `config.js` and `.gitignore`. No UI changes. Secret not yet set; not yet deployed.
 - 2026-11-29 — Claude (cloud, for Preston) — Merged main and rebuilt `state.js` on top of `BP`: onboarding now uses `BP.saveOnboarding` (calibration, clothing weight, sun sensitivity), calendar uses `BP` events, presenter edits `BP` prefs and simulates feedback. Added `lib/*.js` script tags.
