@@ -46,6 +46,10 @@ Plain HTML/CSS/JS, no framework. Scripts load in this order: `icons.js` → `dat
 | `data.js` | `makeCity(spec)` builds the data shape; `CITIES` array (Los Angeles = real values from screenshots, plus 6 generated cities); `THEMES`; `DEFAULT_PREP`. |
 | `app.js` | Renders everything from `CITIES` with template strings, then wires up the interactions. |
 | `screenshots/` | Reference screenshots of the real app. Don't modify. |
+| `lib/presets.js` | **Be Prepared data layer.** Versioned tile presets (`PRESETS`), `SAFETY_CHECK_TYPES`, `rankTiles()`. |
+| `lib/comfort.js` | Pure functions: `computeOffset`, `deriveSunSensitive`, `getSunThreshold`, `applyOffset`. **Safety guardrail lives here.** |
+| `lib/storage.js` | localStorage wrapper for prefs, feedback and events, plus onboarding/feedback/event mutators and `buildPrefsContext()`. |
+| `tests/data-layer.test.js` | Node built-in test runner, no dependencies: `node --test 'tests/*.test.js'`. |
 
 ### Data shape (output of `makeCity`)
 ```js
@@ -70,6 +74,22 @@ section.page
 └── header.header             ← collapses on scroll via --p (0→1)
 ```
 
+### Be Prepared data layer (`lib/`), not yet wired into the UI
+- **Dual-mode modules:** each file is a UMD-style IIFE. In the browser it merges onto `window.BP`; in Node it uses `module.exports`. Browser load order: `lib/presets.js` → `lib/comfort.js` → `lib/storage.js`. **These are not in `index.html` yet.** Whoever builds the UI adds the 3 `<script>` tags.
+- **Storage keys:** `bp.prefs.v1`, `bp.feedback.v1`, `bp.events.v1`. Reads never throw: missing key, corrupt JSON, bad shape or blocked storage all return defaults. Writes return true/false.
+- **Derived fields:** `offsetF` and `sunSensitive` in prefs are recomputed **from scratch on every write** to prefs or feedback. Values passed in by callers are ignored or ratcheted.
+- **Comfort offset:**
+  - base from calibration: too_hot = +4, just_right = 0, too_cold = −4
+  - feedback adjustment: last 10 entries, too_hot = +1.5 each, too_cold = −1.5 each, clamped to ±6
+  - total clamped to ±10 and rounded to 1 decimal
+- **Feedback is append-only.** `addFeedback()` is the only writer; there is deliberately no `setFeedback`.
+- **Prefs before onboarding:** `getPrefs().onboardedAt === null` means "not onboarded yet".
+- **Safety guardrail (cited in the PRD):** personalization can only make safety advice *more* cautious.
+  - Safety checks (alert, sun, heat, cold, snow, ice, air) use **raw** forecast values, never `getPersonalFeelsLike()`.
+  - `getSunThreshold()` returns 3, or 2 if `sunSensitive`, and never more than 3.
+  - A `got_burned` rating turns `sunSensitive` on permanently. `setPrefs({sunSensitive:false})` can't override it; only `resetAll()` / `resetPrefs()` can.
+- **LLM context:** `buildPrefsContext()` sends `{clothingWeight, offsetF, sunSensitive, recentRatings}` with counts over the last 10 entries. Never send the raw feedback log.
+
 ### Interactions
 - **Swipe between cities:** `.pages` horizontal scroll-snap; page dots and ←/→ keys also work. `applyTheme(i)` swaps the sky/card CSS vars.
 - **Collapsing header:** a scroll listener sets `--p = scrollTop/190` (via rAF). CSS derives every header transform and opacity from `--p`. Overscroll sets `--pull`.
@@ -92,6 +112,8 @@ section.page
 - **Icons:** draw original SVGs in `icons.js`. **Do not** copy Apple assets, the SF Symbols font, the Apple logo, or the real sky imagery.
 - **Sharing:** this is a recreation of a real company's app UI. Keep it as local files; don't publish it to a public URL without the owner deciding to.
 - Keep it dependency-free unless there's a strong reason (note the reason here if you add one).
+- **Non-UI logic goes in `lib/`** as dual-mode (browser `BP.*` + Node `require`) modules, with tests in `tests/`. Run the tests before finishing any change to `lib/`.
+- Persisted keys are versioned (`.v1`). If a stored shape changes incompatibly, bump to `.v2` rather than migrating in place.
 
 ## 5. Status
 
@@ -99,9 +121,13 @@ section.page
 - Main screen recreated: header, hourly strip, 10-day list in 3 modes, AQI, Wind compass, Moon, Sunset, UV, Feels Like, Averages, Precipitation, Visibility, Humidity, Pressure.
 - 7 swipeable cities with theme cross-fade; glass toolbar with page dots.
 - "Be Prepared" card above Conditions, with placeholder copy.
+- Be Prepared **data layer**: presets, prefs/feedback/events storage, comfort offset, safety guardrail, LLM context helper. 21 passing tests.
 
 **Open / ideas**
-- [ ] Real Be Prepared copy and logic (rules from temp swing, rain %, UV, wind → suggestions).
+- [ ] Real Be Prepared copy and logic (rules from temp swing, rain %, UV, wind → suggestions). Use `rankTiles()` and the safety rules in `lib/comfort.js`.
+- [ ] Onboarding + feedback screens (teammate in progress), built on `lib/storage.js`.
+- [ ] Add the `lib/*.js` `<script>` tags to `index.html` when the UI starts using `BP.*`.
+- [ ] Map preset `icon` keys (`alert`, `sun`, `heat`, `cold`, `snow`, `ice`, `layers`, `rain`, `wind`, `water`, `air`, `sparkles`) to SVGs in `icons.js`. Only `layers` exists today.
 - [ ] Optionally make Be Prepared more compact so Conditions stays visible on first load.
 - [ ] Map and Locations-list buttons are not implemented.
 - [ ] Real data adapter (API → `makeCity` shape).
@@ -113,10 +139,14 @@ section.page
 | 2026-11-29 | Plain HTML/CSS/JS, no build | Fast to iterate, opens anywhere, easy to demo on a phone. |
 | 2026-11-29 | Mock data via `makeCity()` with a stable shape | Lets real data be swapped in later without touching the UI. |
 | 2026-11-29 | Be Prepared card sits above Conditions | It's the "how should I react" summary, so it comes first. |
+| 2026-11-29 | Presets in `lib/presets.js`, not `presets.json` | The page runs from `file://` with classic scripts, where JSON can't load without `fetch`. The object stays pure JSON data. |
+| 2026-11-29 | No `setFeedback` export | The feedback log is append-only. `addFeedback` is the only writer; `resetFeedback`/`resetAll` are for demos. |
+| 2026-11-29 | Personalization only ratchets safety toward caution | PRD requirement. Safety checks use raw values, and the sun threshold is ≤ 3 (2 if sun-sensitive). |
 
 ## 7. Changelog
 Newest first. Format: `YYYY-MM-DD — who/where — what changed`.
 
+- 2026-11-29 — Claude Code (Mac) — Added the Be Prepared data layer (`lib/presets.js`, `lib/comfort.js`, `lib/storage.js`) and `tests/data-layer.test.js`. No UI changes.
 - 2026-11-29 — Claude Code (Mac) — Created AGENT.md.
 - 2026-11-29 — Claude Code (Mac) — Added "Be Prepared" card (`prepCard`, `DEFAULT_PREP`, prep icons, `.prep` styles).
 - 2026-11-29 — Claude Code (Mac) — Initial recreation of the Weather UI from screenshots.
