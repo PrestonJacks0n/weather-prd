@@ -108,10 +108,29 @@ section.page
 - **Dual-mode modules:** each file is a UMD-style IIFE. In the browser it merges onto `window.BP`; in Node it uses `module.exports`. Browser load order: `lib/presets.js` → `lib/comfort.js` → `lib/storage.js`. Loaded in `index.html` after `data.js`. The UI never touches `localStorage` for prefs/feedback/events directly; it goes through `State` → `BP`.
 - **Storage keys:** `bp.prefs.v1`, `bp.feedback.v1`, `bp.events.v1`. Reads never throw: missing key, corrupt JSON, bad shape or blocked storage all return defaults. Writes return true/false.
 - **Derived fields:** `offsetF` and `sunSensitive` in prefs are recomputed **from scratch on every write** to prefs or feedback. Values passed in by callers are ignored or ratcheted.
-- **Comfort offset:**
-  - base from calibration: too_hot = +4, just_right = 0, too_cold = −4
-  - feedback adjustment: last 10 entries, too_hot = +1.5 each, too_cold = −1.5 each, clamped to ±6
-  - total clamped to ±10 and rounded to 1 decimal
+- **Comfort offset (clothing-aware; `lib/comfort.js`).** Positive means the user runs warm. It feeds the personal feels-like for clothing advice only.
+  - **Model:** a typical person is comfortable at `CLOTHING_COMFORT_F` = light 72°F, medium 64°F, heavy 56°F, ± `COMFORT_BAND_F` = 6°F. `typicalRating(t, clothing)` gives what that typical person would say. These are starting values; tune them there only.
+  - **Base (onboarding):** "felt `calibration` at `calibrationTempF` wearing `clothingWeight`". `impliedShift()` = the **smallest shift that explains the answer** compared with a typical person in the same clothing at the same feels-like, clamped to ±10. Examples:
+
+    | Answer | Base |
+    |---|---|
+    | Hot in light clothes at 62°F | +10 (runs warm; 16 before the cap) |
+    | Hot in heavy layers at 62°F | 0 (overdressed) |
+    | Hot in light clothes at 95°F | 0 (everyone is) |
+    | Cold in light clothes at 62°F | 0 (underdressed) |
+    | Cold in heavy layers at 62°F | −10 (runs cold) |
+    | Comfortable in a T-shirt at 55°F | +10 |
+  - **No onboarding temperature** (older saved prefs): falls back to the old fixed too_hot +4 / just_right 0 / too_cold −4.
+  - **Feedback:** last 10 entries, ±1.5 each **only when the rating disagrees with the current model**. The prediction is `typicalRating(entry.feelsLikeF + base, clothing worn)`.
+    - Too hot where we already predict hot adds 0.
+    - Just right where we predict hot gives −1.5, and where we predict cold gives +1.5.
+    - `got_burned` gives 0.
+    - Entries without `feelsLikeF` use the old fixed ±1.5.
+    - The sum is clamped to ±6.
+  - Total clamped to ±10, rounded to 1 decimal, and recomputed from scratch on every prefs/feedback write.
+  - **Clothing in feedback:** entries have an optional `clothingWeight` (what they wore). `State.addFeedback` fills in the current prefs value.
+  - **Onboarding step 2** asks "What are you wearing right now?", because it's the clothing for the calibration reading. It still serves as the usual clothing for the AI's wording.
+  - **Presenter "User profile":** "Felt at X°F: Too cold / Just right / Too warm" and "Wearing: Light / Medium / Heavy". Editing either re-takes the reading at the current scenario's feels-like, as onboarding does. A one-line explanation shows the resulting base and any feedback adjustment.
 - **Feedback is append-only.** `addFeedback()` is the only writer; there is deliberately no `setFeedback`.
 - **Prefs before onboarding:** `getPrefs().onboardedAt === null` means "not onboarded yet".
 - **Safety guardrail (cited in the PRD):** personalization can only make safety advice *more* cautious.
@@ -316,7 +335,7 @@ Only the current-location page (index 0) shows the card.
 - Be Prepared **data layer**: presets, prefs/feedback/events storage, comfort offset, safety guardrail, LLM context helper. 21 passing tests.
 - Phone shell: lock screen with Be Prepared notification, home screen (Weather + Calendar), app transitions, home indicator.
 - Calendar app with day timeline and add/edit/delete events tagged Indoor / Outdoor / Not sure (stored via `BP`).
-- Onboarding (calibration → clothing weight → sunburns easily → calendar permission), saved with `BP.saveOnboarding`.
+- Onboarding (how today feels → what you're wearing now → sunburns easily → calendar permission), saved with `BP.saveOnboarding`. Clothing-aware comfort baseline.
 - 4 demo scenarios (typical LA day, beach + heat advisory, rainy commute, ambiguous events) and a presenter panel: profile controls, simulated feedback (shows `offsetF` learning), live `briefingContext()`.
 - **Suggest Worker** (`worker/`): locked-down Anthropic proxy with 18 passing tests. Deployed. Repo changes are pending redeploy (see the Worker section).
 - **Be Prepared pipeline:** event-window payload, safety rules, prompt v1, validation + unit-aware number check, merge, fallback, card states, clarification flow, presenter "What the AI returned". 28 pipeline tests. Verified end-to-end in headless Chrome against the live Worker, both AI and fallback paths.
@@ -362,11 +381,18 @@ Only the current-location page (index 0) shows the card.
 | 2026-11-29 | AI text is HTML-escaped everywhere it's rendered (card, lock screen, presenter) | Model output is untrusted input to `innerHTML`. |
 | 2026-11-29 | AI cache persists in localStorage, keyed by prompt version + exact input | Reloads mid-demo are instant and free; a prompt change can't serve stale answers. Only AI successes are cached, so fallbacks retry. |
 | 2026-11-29 | History records real runs only (not cache hits) and survives Reset demo | Each row is one billed call (or a fallback), so stats like latency and cost stay honest. History is eval data, not demo state. |
+| 2026-11-29 | Comfort offset is clothing-aware: smallest shift that explains the answer vs a typical person in the same clothing at the same feels-like | The fixed ±4 gave +4 to anyone who said "too warm", including people who were overdressed or out on a 95°F day. Clothing was only a label for the AI. The new model only learns from surprising answers. |
 | 2026-11-29 | Preston's repo is the source of truth; Ale's repo is a mirror (push to both, fetch from Preston's) | Preston's Vercel project deploys from his repo; Ale keeps a copy (and GitHub Pages) on his own account. |
 
 ## 7. Changelog
 Newest first. Format: `YYYY-MM-DD — who/where — what changed`.
 
+- 2026-11-29 — Claude Code (Mac) — Clothing-aware comfort baseline:
+  - `lib/comfort.js`: `CLOTHING_COMFORT_F`, `COMFORT_BAND_F`, `typicalRating`, `impliedShift`, `baseOffset`; feedback counts only when surprising.
+  - Feedback entries store `clothingWeight`.
+  - Onboarding step 2 is now "What are you wearing right now?".
+  - Presenter profile: Felt at X°F / Wearing + explanation line.
+  - Tests: 2 expectations updated (−4 → −8, +7 → +10), 6 new.
 - 2026-11-29 — Claude Code (Mac) — Presenter: code blocks no longer make the panel scroll sideways (they scroll themselves); copy icon on every code block replaces "Copy JSON"; raw model text wraps; removed the "Checks follow the PRD rules" note.
 - 2026-11-29 — Claude Code (Mac) — Presenter panel redesign (Impeccable distill/layout pass, `presenter.js` + presenter section of `shell.css` only):
   - Tabs replace the duplicate title.

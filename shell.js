@@ -133,8 +133,8 @@ const Shell = (() => {
           ${btn('calibration', 'too_hot', 'Too warm', 'I’d want to cool off')}
         </div>`,
       2: `<div class="sheet-ico">${UI_ICONS.layers}</div>
-        <h2>What do you usually wear?</h2>
-        <p>On a typical day, how heavy is your go-to outfit?</p>
+        <h2>What are you wearing right now?</h2>
+        <p>Together with how ${feels}° feels to you, this sets your comfort baseline.</p>
         <div class="choices">
           ${btn('clothingWeight', 'light', 'Light', 'T-shirts, shorts, thin fabrics')}
           ${btn('clothingWeight', 'medium', 'Medium', 'Long sleeves, jeans, light jacket')}

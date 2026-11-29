@@ -70,8 +70,9 @@ const Presenter = (() => {
 
       <section class="pr-sec">
         ${head('user', 'User profile', '<span class="pr-chip pr-offset"></span>')}
-        <div class="pr-field"><span class="pr-label">Temperature</span>${seg('calibration', [['too_cold', 'Runs cold'], ['just_right', 'Average'], ['too_hot', 'Runs warm']], 'Temperature')}</div>
-        <div class="pr-field"><span class="pr-label">Clothing</span>${seg('clothing', [['light', 'Light'], ['medium', 'Medium'], ['heavy', 'Heavy']], 'Clothing')}</div>
+        <div class="pr-field"><span class="pr-label pr-felt-label">Felt</span>${seg('calibration', [['too_cold', 'Too cold'], ['just_right', 'Just right'], ['too_hot', 'Too warm']], 'How it felt')}</div>
+        <div class="pr-field"><span class="pr-label">Wearing</span>${seg('clothing', [['light', 'Light'], ['medium', 'Medium'], ['heavy', 'Heavy']], 'What they were wearing')}</div>
+        <p class="pr-note pr-baseline"></p>
         <div class="pr-switches">
           <label class="pr-switch"><span>Sunburns easily<small class="pr-sun-lock" hidden>${ico('lock')}Locked after a burn</small></span><input type="checkbox" role="switch" data-sun /></label>
           <label class="pr-switch"><span>Calendar access</span><input type="checkbox" role="switch" data-cal /></label>
@@ -157,6 +158,10 @@ const Presenter = (() => {
     sun.disabled = burned;
     el.querySelector('.pr-sun-lock').hidden = !burned;
     el.querySelector('[data-cal]').checked = !!s.calendarAccess;
+    const feelsNow = CITIES[0].details.feels.value;
+    const calT = s.onboarded && p.calibrationTempF != null ? p.calibrationTempF : null;
+    el.querySelector('.pr-felt-label').textContent = calT != null ? `Felt at ${calT}°F` : `Felt at ${feelsNow}°F (now)`;
+    el.querySelector('.pr-baseline').textContent = s.onboarded ? baselineText(p) : 'Pick how it feels and what they’re wearing to set the baseline.';
     const off = el.querySelector('.pr-offset');
     off.textContent = s.onboarded ? `Offset ${fmtOffset(p.offsetF)}` : 'Not onboarded';
     off.className = `pr-chip pr-offset ${!s.onboarded ? 'muted' : p.offsetF > 0 ? 'warm' : p.offsetF < 0 ? 'cool' : ''}`;
@@ -174,7 +179,25 @@ const Presenter = (() => {
     dispatchEvent(new Event('resize')); // re-fit the phone frame
   }
 
-  // Editing the profile from the panel counts as onboarded (so the sheet doesn't pop mid-demo).
+  // Plain-language explanation of the clothing-aware baseline (lib/comfort.js).
+  const FELT = { too_cold: 'too cold', just_right: 'just right', too_hot: 'too warm' };
+  const CLOTHES = { light: 'light clothes', medium: 'medium layers', heavy: 'heavy layers' };
+  function baselineText(p) {
+    const t = p.calibrationTempF;
+    if (t == null) return `No onboarding temperature yet, so using a fixed ${fmtOffset(BP.baseOffset(p))}.`;
+    const typical = BP.typicalRating(t, p.clothingWeight);
+    const base = BP.baseOffset(p);
+    const verdict = base > 0 ? `runs warm (${fmtOffset(base)})` : base < 0 ? `runs cold (${fmtOffset(base)})` : 'no adjustment';
+    const why = typical === p.calibration
+      ? `Most people in ${CLOTHES[p.clothingWeight]} would also feel ${FELT[typical]} at ${t}°F, so ${verdict}.`
+      : base === 0
+        ? `Most people in ${CLOTHES[p.clothingWeight]} would feel ${FELT[typical]} at ${t}°F. Feeling ${FELT[p.calibration]} is within normal variation there, so no adjustment.`
+        : `Most people in ${CLOTHES[p.clothingWeight]} would feel ${FELT[typical]} at ${t}°F. They felt ${FELT[p.calibration]}, so ${verdict}.`;
+    return p.offsetF !== base ? `${why} Feedback moves it to ${fmtOffset(p.offsetF)}.` : why;
+  }
+
+  // Editing "Felt" / "Wearing" re-takes the onboarding reading at the current feels-like,
+  // exactly like the onboarding sheet does. It also counts as onboarded (so the sheet doesn't pop mid-demo).
   const markOnboarded = () => (State.get().onboarded ? {} : { onboardedAt: new Date().toISOString() });
 
   function copyCode(btn) {
@@ -192,8 +215,8 @@ const Presenter = (() => {
     if (!t) return;
     const d = t.dataset;
     if (d.scenario) loadScenario(d.scenario);
-    else if (d.calibration) State.setPrefs({ calibration: d.calibration, ...markOnboarded() });
-    else if (d.clothing) State.setPrefs({ clothingWeight: d.clothing, ...markOnboarded() });
+    else if (d.calibration) State.setPrefs({ calibration: d.calibration, calibrationTempF: CITIES[0].details.feels.value, ...markOnboarded() });
+    else if (d.clothing) State.setPrefs({ clothingWeight: d.clothing, calibrationTempF: CITIES[0].details.feels.value, ...markOnboarded() });
     else if (t.hasAttribute('data-sun')) State.setPrefs({ sunSensitive: t.checked });
     else if (t.hasAttribute('data-cal')) State.setCalendarAccess(t.checked);
     else if (d.rating) State.addFeedback({ rating: d.rating });

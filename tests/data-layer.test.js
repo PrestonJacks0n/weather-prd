@@ -15,7 +15,7 @@ class MemoryStorage {
 globalThis.localStorage = new MemoryStorage();
 
 const { PRESETS, rankTiles } = require('../lib/presets.js');
-const { computeOffset, getSunThreshold } = require('../lib/comfort.js');
+const { computeOffset, getSunThreshold, impliedShift, typicalRating, baseOffset, CLOTHING_COMFORT_F, COMFORT_BAND_F } = require('../lib/comfort.js');
 const BP = require('../lib/storage.js');
 
 const fb = (...ratings) => ratings.map((rating) => ({ rating }));
@@ -106,12 +106,13 @@ test('blocked localStorage never throws', () => {
 
 /* ---------- onboarding, feedback, offset recompute ---------- */
 test('saveOnboarding stores answers and derives offset', () => {
+  // Cold in heavy layers at 58°F, where a typical person in heavy layers is comfortable (50–62°F) → runs cold
   const p = BP.saveOnboarding({ clothingWeight: 'heavy', calibration: 'too_cold' }, 58);
   assert.equal(p.clothingWeight, 'heavy');
   assert.equal(p.calibrationTempF, 58);
-  assert.equal(p.offsetF, -4);
+  assert.equal(p.offsetF, -8);
   assert.ok(p.onboardedAt);
-  assert.equal(BP.getPersonalFeelsLike(60), 56);
+  assert.equal(BP.getPersonalFeelsLike(60), 52);
 });
 
 test('addFeedback is append-only and recomputes the offset from scratch', () => {
@@ -167,7 +168,7 @@ test('buildPrefsContext sends counts, not the raw log', () => {
   const ctx = BP.buildPrefsContext();
   assert.deepEqual(ctx, {
     clothingWeight: 'light',
-    offsetF: 7,
+    offsetF: 10, // too warm in light clothes at 65°F (typical: too cold) → +13, capped at +10
     sunSensitive: true,
     recentRatings: { too_hot: 2, too_cold: 0, just_right: 1, got_burned: 1 },
   });
@@ -216,4 +217,62 @@ test('presets config is intact', () => {
   assert.deepEqual(Object.keys(PRESETS.types), ['alert', 'sun', 'heat', 'cold', 'snow', 'ice', 'layers', 'rain', 'wind', 'water', 'air', 'other']);
   assert.equal(PRESETS.types.other.title, null);
   assert.equal(PRESETS.types.other.icon, 'sparkles');
+});
+
+/* ---------- clothing-aware comfort model ---------- */
+const onb = (clothingWeight, calibration, calibrationTempF) => ({ clothingWeight, calibration, calibrationTempF });
+
+test('comfort model: typical comfort per outfit (light 72, medium 64, heavy 56, ±6)', () => {
+  assert.deepEqual(CLOTHING_COMFORT_F, { light: 72, medium: 64, heavy: 56 });
+  assert.equal(COMFORT_BAND_F, 6);
+  assert.equal(typicalRating(62, 'light'), 'too_cold');
+  assert.equal(typicalRating(62, 'heavy'), 'just_right');
+  assert.equal(typicalRating(95, 'light'), 'too_hot');
+});
+
+test('comfort model: only surprising answers move the baseline', () => {
+  assert.equal(baseOffset(onb('light', 'too_hot', 62)), 10, 'hot in a T-shirt on a mild day → runs warm (16, capped)');
+  assert.equal(impliedShift('too_hot', 62, 'light'), 16);
+  assert.equal(baseOffset(onb('heavy', 'too_hot', 62)), 0, 'hot because overdressed → no signal');
+  assert.equal(baseOffset(onb('light', 'too_hot', 95)), 0, 'hot on a hot day → no signal');
+  assert.equal(baseOffset(onb('light', 'too_cold', 62)), 0, 'cold because underdressed → no signal');
+  assert.equal(baseOffset(onb('heavy', 'too_cold', 62)), -10, 'cold in a coat → runs cold (−12, capped)');
+  assert.equal(baseOffset(onb('light', 'just_right', 55)), 10, 'comfy in a T-shirt at 55°F → runs warm (11, capped)');
+  assert.equal(baseOffset(onb('light', 'just_right', 95)), -10, 'comfy in a T-shirt at 95°F → runs cold');
+  assert.equal(baseOffset(onb('medium', 'just_right', 64)), 0);
+  assert.equal(baseOffset(onb('medium', 'too_hot', 66)), 4, 'mildly surprising → small shift (70 − 66)');
+});
+
+test('comfort model: no onboarding temperature → old fixed ±4', () => {
+  assert.equal(baseOffset({ calibration: 'too_hot', clothingWeight: 'light' }), 4);
+  assert.equal(baseOffset({ calibration: 'too_cold', calibrationTempF: null }), -4);
+});
+
+test('comfort model: feedback only counts when it disagrees with the current model', () => {
+  const p = onb('medium', 'just_right', 64); // base 0
+  assert.equal(computeOffset(p, [{ rating: 'too_hot', feelsLikeF: 85 }]), 0, 'too hot at 85°F in medium: expected');
+  assert.equal(computeOffset(p, [{ rating: 'too_hot', feelsLikeF: 60 }]), 1.5, 'too hot at 60°F in medium: surprising');
+  assert.equal(computeOffset(p, [{ rating: 'too_cold', feelsLikeF: 45 }]), 0, 'too cold at 45°F: expected');
+  assert.equal(computeOffset(p, [{ rating: 'just_right', feelsLikeF: 45 }]), 1.5, 'fine at 45°F → runs warm');
+  assert.equal(computeOffset(p, [{ rating: 'just_right', feelsLikeF: 85 }]), -1.5, 'fine at 85°F → runs cold');
+  // judged in the clothing worn at the time
+  assert.equal(computeOffset(p, [{ rating: 'too_hot', feelsLikeF: 66, clothingWeight: 'heavy' }]), 0, 'too hot in a coat at 66°F: expected');
+  assert.equal(computeOffset(p, [{ rating: 'too_hot', feelsLikeF: 66, clothingWeight: 'light' }]), 1.5, 'same day in a T-shirt: surprising');
+  // judged against the user's own baseline: a warm-runner feeling hot at 66°F in light clothes is expected
+  const warm = onb('light', 'too_hot', 62); // base +10
+  assert.equal(computeOffset(warm, [{ rating: 'too_hot', feelsLikeF: 66 }]), 10);
+  assert.equal(computeOffset(warm, [{ rating: 'too_cold', feelsLikeF: 66 }]), 8.5, 'surprising the other way → nudges back');
+});
+
+test('comfort model: feedback still clamps at ±6 and recomputes from scratch', () => {
+  const p = onb('medium', 'just_right', 64);
+  const many = Array.from({ length: 10 }, () => ({ rating: 'too_hot', feelsLikeF: 60 }));
+  assert.equal(computeOffset(p, many), 6);
+  assert.equal(computeOffset(p, many), computeOffset(p, many));
+});
+
+test('feedback entries keep the clothing worn (and drop invalid values)', () => {
+  BP.saveOnboarding({ clothingWeight: 'medium', calibration: 'just_right' }, 64);
+  assert.equal(BP.addFeedback({ rating: 'too_hot', feelsLikeF: 60, clothingWeight: 'light' }).clothingWeight, 'light');
+  assert.equal(BP.addFeedback({ rating: 'too_hot', feelsLikeF: 60, clothingWeight: 'kilt' }).clothingWeight, null);
 });

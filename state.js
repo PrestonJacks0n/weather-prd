@@ -51,7 +51,7 @@ const State = (() => {
     setPrefs(patch) { BP.setPrefs(patch); emit({ prefs: true }); },
     addFeedback(entry) {
       const d = CITIES[0].details;
-      const e = BP.addFeedback({ feelsLikeF: d.feels.value, uv: d.uv.value, humidity: d.humidity.value, ...entry });
+      const e = BP.addFeedback({ feelsLikeF: d.feels.value, uv: d.uv.value, humidity: d.humidity.value, clothingWeight: BP.getPrefs().clothingWeight, ...entry });
       emit({ feedback: true });
       return e;
     },
