@@ -57,7 +57,7 @@ test('isOriginAllowed: rejects lookalikes, wrong scheme, null, missing, paths', 
 test('parseAllowedOrigins: default when unset, drops malformed entries', () => {
   const d = parseAllowedOrigins(undefined);
   assert.ok(isOriginAllowed('http://127.0.0.1:3000', d));
-  assert.ok(isOriginAllowed('https://REPLACE-ME.vercel.app'.toLowerCase(), d));
+  assert.ok(isOriginAllowed('https://weather-prd-prototype.vercel.app', d));
   assert.equal(parseAllowedOrigins('ftp://x.com, https://ok.com/path, *, https://good.com').length, 1);
 });
 
@@ -96,6 +96,8 @@ test('buildAnthropicPayload pins model/limits and never sends temperature', () =
   assert.equal(p.max_tokens, MAX_TOKENS);
   assert.equal(p.max_tokens, 700);
   assert.equal('temperature' in p, false);
+  assert.deepEqual(p.thinking, { type: 'disabled' });
+  assert.deepEqual(p.output_config, { effort: 'low' });
   assert.deepEqual(p.messages, [{ role: 'user', content: 'usr' }]);
 });
 

@@ -247,7 +247,7 @@ svg { display: block; }
 
 /* ---------- be prepared card ---------- */
 .prep-head { font-size: 17px; line-height: 22px; font-weight: 600; margin: 10px 0 14px; letter-spacing: -.1px; }
-.prep-items { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.prep-items { display: grid; grid-template-columns: repeat(var(--n, 3), 1fr); gap: 8px; }
 .prep-item {
   display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
   padding: 12px; border-radius: 14px;
@@ -258,6 +258,24 @@ svg { display: block; }
 .prep-ico svg { width: 19px; height: 19px; }
 .prep-title { font-size: 15px; line-height: 19px; font-weight: 600; }
 .prep-detail { font-size: 13px; line-height: 17px; color: var(--secondary); }
+
+/* be prepared: states */
+.prep .prep-head, .prep .prep-items { transition: opacity .25s ease; }
+.prep.is-updating .prep-head, .prep.is-updating .prep-items { opacity: .55; }
+.prep .sk { display: block; border-radius: 6px; background: rgba(255,255,255,.16); animation: sk-pulse 1.4s ease-in-out infinite; }
+.prep .sk-line { height: 12px; width: 100%; margin: 4px 0; }
+.prep .sk-line.short { width: 60%; }
+.prep .sk-ico { width: 32px; height: 32px; border-radius: 50%; margin-bottom: 6px; }
+.prep.is-loading .prep-item { min-height: 92px; }
+@keyframes sk-pulse { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .prep .sk { animation: none; } }
+.prep-ask { display: flex; gap: 8px; margin: -4px 0 14px; }
+.prep-ask button {
+  flex: 1; height: 36px; border-radius: 18px; font-size: 15px; font-weight: 600;
+  background: rgba(255,255,255,.18); box-shadow: inset 0 .5px 0 rgba(255,255,255,.3);
+  transition: transform .1s ease-out, background .15s;
+}
+.prep-ask button:active { transform: scale(.97); background: rgba(255,255,255,.28); }
 
 /* ---------- detail cards ---------- */
 .scale { position: relative; height: 5px; border-radius: 3px; margin: 14px 0 12px; }

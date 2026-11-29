@@ -128,19 +128,47 @@ function forecastCard(c, idx) {
 }
 
 /* ---------- "Be prepared" overview (sits above Conditions) ---------- */
+// c.prep is set by briefing.js:
+//   { status: 'loading' }                                   → skeleton (first run)
+//   { status: 'ready', headline, tiles, needsClarification, updating }
+// Fallback (rules only) uses the same 'ready' shape, so it looks identical by design.
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+
+function prepTileHTML(t) {
+  const preset = (BP.PRESETS.types[t.type] || BP.PRESETS.types.other);
+  return `<div class="prep-item">
+        <span class="prep-ico">${PREP_ICONS[preset.icon] || PREP_ICONS.sparkles}</span>
+        <span class="prep-title">${esc(t.type === 'other' ? t.title : preset.title)}</span>
+        <span class="prep-detail">${esc(t.detail)}</span>
+      </div>`;
+}
+
 function prepCard(c) {
-  const p = c.prep;
-  return `<div class="card pad prep">
+  const p = c.prep || {};
+  if (p.status !== 'ready') {
+    return `<div class="card pad prep is-loading" aria-busy="true">
     ${label('sparkle', 'Be Prepared')}
-    <p class="prep-head">${p.headline}</p>
-    <div class="prep-items">${p.items.map((it) => `
-      <div class="prep-item">
-        <span class="prep-ico">${UI_ICONS[it.icon] || ''}</span>
-        <span class="prep-title">${it.title}</span>
-        <span class="prep-detail">${it.detail}</span>
-      </div>`).join('')}
-    </div>
+    <p class="prep-head"><span class="sk sk-line"></span><span class="sk sk-line short"></span></p>
+    <div class="prep-items" style="--n:3">${'<div class="prep-item"><span class="sk sk-ico"></span><span class="sk sk-line"></span><span class="sk sk-line short"></span></div>'.repeat(3)}</div>
   </div>`;
+  }
+  const nc = p.needsClarification;
+  const tiles = p.tiles || [];
+  return `<div class="card pad prep ${p.updating ? 'is-updating' : ''}" aria-busy="${p.updating ? 'true' : 'false'}">
+    ${label('sparkle', p.updating ? 'Be Prepared · Updating…' : 'Be Prepared')}
+    <p class="prep-head">${esc(nc ? nc.question : p.headline)}</p>
+    ${nc ? `<div class="prep-ask">
+      <button data-clarify="indoor" data-event="${esc(nc.eventId)}">Indoors</button>
+      <button data-clarify="outdoor" data-event="${esc(nc.eventId)}">Outdoors</button>
+    </div>` : ''}
+    ${tiles.length ? `<div class="prep-items" style="--n:${tiles.length}">${tiles.map(prepTileHTML).join('')}</div>` : ''}
+  </div>`;
+}
+
+/** Re-render just the Be Prepared card on the current-location page (keeps scroll position). */
+function renderPrepCard() {
+  const el = document.querySelector('.page[data-idx="0"] .prep');
+  if (el) el.outerHTML = prepCard(CITIES[0]);
 }
 
 /* ---------- detail tiles ---------- */
@@ -303,7 +331,7 @@ function detailsHTML(c) {
 function pageHTML(c, idx) {
   return `<section class="page" data-idx="${idx}">
     <div class="scroller">
-      <div class="content">${prepCard(c)}${forecastCard(c, idx)}${detailsHTML(c)}</div>
+      <div class="content">${idx === 0 ? prepCard(c) : ''}${forecastCard(c, idx)}${detailsHTML(c)}</div>
     </div>
     <header class="header">
       <h1 class="city">${c.name}</h1>

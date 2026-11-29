@@ -7,9 +7,9 @@
   "observability": { "enabled": true },
 
   // Plain (non-secret) config. Comma-separated. Exact origins, or scheme://host:* for any port.
-  // Replace REPLACE-ME with the real Vercel domain, then redeploy.
+  // After changing this list, redeploy: npx wrangler deploy
   "vars": {
-    "ALLOWED_ORIGINS": "http://localhost:*,http://127.0.0.1:*,https://REPLACE-ME.vercel.app"
+    "ALLOWED_ORIGINS": "http://localhost:*,http://127.0.0.1:*,https://weather-prd-prototype.vercel.app"
   }
 
   // ANTHROPIC_API_KEY is a SECRET and must never appear in this file.

@@ -28,6 +28,7 @@ open index.html          # macOS; or open the file in any browser
 
 - Desktop: shown inside a phone frame scaled to fit the window.
 - Width ≤ 520px (a real phone): fills the screen. Good for demos on an actual iPhone.
+- **AI briefings need http, not `file://`.** A `file://` page sends `Origin: null`, which the Worker rejects, so the card falls back to rules only. Locally, run `python3 -m http.server 8765` (or `npx serve .`) and open `http://localhost:8765`.
 - **Hosted:** https://weather-prd-prototype.vercel.app (Vercel, Preston's account, static, public). Not auto-deploying from GitHub yet. Setup and the remaining steps are in **`docs/VERCEL.md`**.
 - Headless screenshot check (Chrome):
   ```sh
@@ -37,7 +38,7 @@ open index.html          # macOS; or open the file in any browser
 
 ## 3. Architecture
 
-Plain HTML/CSS/JS, no framework. Scripts load in this order: `icons.js` → `data.js` → `lib/presets.js` → `lib/comfort.js` → `lib/storage.js` → `scenarios.js` → `state.js` → `app.js` → `shell.js` → `calendar.js` → `presenter.js`. They are classic scripts sharing globals, not ES modules.
+Plain HTML/CSS/JS, no framework. Scripts load in this order: `icons.js` → `data.js` → `config.js` → `lib/presets.js` → `lib/comfort.js` → `lib/storage.js` → `lib/rules.js` → `lib/suggest.js` → `scenarios.js` → `state.js` → `app.js` → `shell.js` → `calendar.js` → `presenter.js` → `briefing.js`. They are classic scripts sharing globals, not ES modules.
 
 The demo is a whole phone: **lock screen → home screen → Weather or Calendar app**. Each is a `<section class="screen" data-screen="…">` inside `.device`; `Shell.go(name)` shows one. On desktop a **presenter panel** sits beside the phone.
 
@@ -51,15 +52,19 @@ The demo is a whole phone: **lock screen → home screen → Weather or Calendar
 | `shell.js` | `Shell.go(name)`; lock screen (time, date, Be Prepared notification; drag up or click to unlock; tap notification → Weather); home screen icons; home indicator and Esc → home; status-bar clock; first-run onboarding sheet in Weather: 4 one-tap steps → `BP.saveOnboarding({calibration, clothingWeight, sunSensitive})` (calibrated against current feels-like), then calendar permission. Fires a `screenchange` event on `document`. |
 | `calendar.js` | Calendar app: day timeline for today from `BP` events, now-line, add/edit/delete sheet with Indoor / Outdoor / Not sure. |
 | `presenter.js` | Desktop-only panel: scenario presets, profile (calibration, clothing weight, sunburns easily, calendar access, live comfort offset, replay onboarding), simulated feedback ratings, jump to screen, live "Show the work" JSON of `briefingContext()`, Reset demo. Open by default at ≥1100px wide, collapsible; hidden ≤520px. |
-| `icons.js` | `WEATHER_ICONS` (cloud, sun, partly, moon, moon-cloud, rain) and `UI_ICONS` (UI and section-label glyphs, plus prep icons `layers`, `umbrella`, `sunscreen`, `sparkle`). All drawn from scratch as inline SVG. |
+| `icons.js` | `WEATHER_ICONS` (cloud, sun, partly, moon, moon-cloud, rain), `UI_ICONS` (UI and section-label glyphs, plus `layers`, `umbrella`, `sunscreen`, `sparkle`), and `PREP_ICONS`, which maps every preset `icon` key (`alert`, `sun`, `heat`, `cold`, `snow`, `ice`, `layers`, `rain`, `wind`, `water`, `air`, `sparkles`) to an SVG. All drawn from scratch as inline SVG. |
 | `data.js` | `makeCity(spec)` builds the data shape; `CITIES` array (Los Angeles = real values from screenshots, plus 6 generated cities); `THEMES`; `DEFAULT_PREP`. |
-| `app.js` | Renders everything from `CITIES` with template strings, then wires up the interactions. |
+| `app.js` | Renders everything from `CITIES` with template strings, then wires up the interactions. `prepCard(c)` renders the Be Prepared card states (current-location page only); `renderPrepCard()` re-renders just that card; `esc()` HTML-escapes AI text. |
 | `screenshots/` | Reference screenshots of the real app. Don't modify. |
 | `lib/presets.js` | **Be Prepared data layer.** Versioned tile presets (`PRESETS`), `SAFETY_CHECK_TYPES`, `rankTiles()`. |
 | `lib/comfort.js` | Pure functions: `computeOffset`, `deriveSunSensitive`, `getSunThreshold`, `applyOffset`. **Safety guardrail lives here.** |
 | `lib/storage.js` | localStorage wrapper for prefs, feedback and events, plus onboarding/feedback/event mutators and `buildPrefsContext()`. |
 | `tests/data-layer.test.js` | Node built-in test runner, no dependencies: `node --test 'tests/*.test.js'`. |
-| `config.js` | `window.BP_CONFIG = { suggestUrl }`, the public URL of the Worker. **Not in `index.html` yet.** |
+| `lib/rules.js` | **Safety rules** (pure): `RULE_THRESHOLDS`, `summarizeWindow()` (forecast over an event's start→end), `evaluateRules(payload)` → rule tiles. Raw values only. |
+| `lib/suggest.js` | **AI pipeline** (pure + one fetch): `PROMPT_VERSION`, `SYSTEM_PROMPT`, `buildUserInput()`, `validateAIResponse()` (JSON + number check), `mergeTiles()`, `fallbackHeadline()`, `runSuggest()`. |
+| `briefing.js` | Browser glue: payload → rules → `runSuggest` → card, lock-screen notification, `BP.lastResult`, `bp:suggest` event. Debounce, response cache, clarification buttons. |
+| `tests/pipeline.test.js` | 28 tests: rule thresholds and guardrail, event windows, number check, validation, merge, fallback with mocked fetch. |
+| `config.js` | `window.BP_CONFIG = { suggestUrl }`: the Worker's public URL (`https://be-prepared-suggest.alessioyu.workers.dev/suggest`). Loaded in `index.html`. |
 | `worker/` | Cloudflare Worker `be-prepared-suggest`: a locked-down proxy to the Anthropic API. Its own `package.json` (ESM), `wrangler.jsonc`, `src/`, `test/`. See "Suggest Worker" below. |
 | `docs/VERCEL.md` | Vercel hosting: current state, connecting GitHub for auto-deploy (Ale's one-time step), linking the site to the Worker, visibility, costs. |
 | `.gitignore` | Ignores `.dev.vars*`, `.env*`, `.wrangler/`, `node_modules/` at any depth. |
@@ -116,7 +121,8 @@ The site is static (to be hosted on Vercel), so the browser can't hold an API ke
   - `npm test`
   - `npx wrangler dev` (local, reads `worker/.dev.vars`)
   - `npx wrangler deploy`
-- **Deployed URL:** _not deployed yet_.
+- **Deployed URL:** `https://be-prepared-suggest.alessioyu.workers.dev/suggest` (secret set by Ale).
+  - ⚠️ **Repo is ahead of the deployed Worker** until someone runs `npx wrangler deploy` from `worker/`: the deployed allowlist still has `REPLACE-ME` (the Vercel site gets 403), and thinking is still on (every call hits `max_tokens`, so the app falls back to rules only).
 - **Contract** (`POST /suggest`):
   - Request: `{ system: string, user: string }`. Both must be non-empty strings, ≤ 12 KB combined (UTF-8). Any other field is **ignored**.
   - 200: `{ text, model, usage: { input_tokens, output_tokens }, latencyMs, stopReason }`. `stopReason: "max_tokens"` means `text` was cut off.
@@ -134,13 +140,13 @@ The site is static (to be hosted on Vercel), so the browser can't hold an API ke
 - **Lockdown rules** (do not loosen without recording a decision):
   1. **One route.** Only `POST /suggest` plus its `OPTIONS` preflight. Everything else is 404.
   2. **Origin allowlist.** Comes from the `ALLOWED_ORIGINS` var in `wrangler.jsonc` (exact origins, or `scheme://host:*` for any port).
-     - Default: `http://localhost:*`, `http://127.0.0.1:*`, `https://REPLACE-ME.vercel.app`.
+     - Current list: `http://localhost:*`, `http://127.0.0.1:*`, `https://weather-prd-prototype.vercel.app` (the same list is the built-in default in `src/lib.js`).
      - Any other Origin, a missing Origin, or `null` (e.g. the page opened as `file://`) gets 403 **with no CORS headers**, and the upstream is never called.
      - Vercel *preview* URLs aren't allowed unless added.
      - The Origin check stops other websites, not scripts: `curl` can fake an Origin. Add rate limiting if abuse becomes a concern.
-  3. **Pinned upstream.** `claude-haiku-5-5`, `max_tokens: 700`, `output_config.effort: "low"`, `anthropic-version: 2023-06-01`, 15 s AbortController timeout. The client can't change any of these.
+  3. **Pinned upstream.** `claude-haiku-5-5`, `max_tokens: 700`, `thinking: {type: "disabled"}`, `output_config.effort: "low"`, `anthropic-version: 2023-06-01`, 15 s AbortController timeout. The client can't change any of these.
      - **No `temperature`:** Haiku 5.5 returns a 400 for any value other than 1.
-     - **Effort is pinned to `low`** because thinking counts toward `max_tokens`.
+     - **Thinking is disabled.** It's on by default and counts toward `max_tokens`. Measured live on 2026-11-29 with effort `low` alone: every call used all 700 tokens, and the JSON was cut off or missing. Haiku 5.5 accepts `disabled` at effort low/medium/high.
      - The response is read by block type (`text` only), so leading thinking blocks are skipped.
   4. **Size limits.** The body is read with a 16 KB cap (it doesn't rely on Content-Length alone). `system` + `user` ≤ 12 KB.
   5. **Logs are metadata only:** status, error class, upstream status, latency, token counts. Never the key, request headers, prompts, or upstream error bodies; a test enforces this.
@@ -153,12 +159,98 @@ The site is static (to be hosted on Vercel), so the browser can't hold an API ke
 - **Client config:** `config.js` → `window.BP_CONFIG.suggestUrl`. That URL is **public by design**: it ships to every browser, and only the Worker holds the key.
 - **Local testing from the site:** serve the site over http (e.g. `npx serve .` → `http://localhost:3000`) rather than opening it as a file. A `file://` page sends `Origin: null`, which the Worker rejects.
 
+### Be Prepared pipeline (`lib/rules.js`, `lib/suggest.js`, `briefing.js`)
+**Flow.**
+1. `briefingContext()` (`state.js`) builds the payload.
+2. `BP.evaluateRules(payload)` produces the safety tiles.
+3. `BP.runSuggest()` POSTs `{ system: SYSTEM_PROMPT, user: JSON({...payload, safetyTiles}) }` to `BP_CONFIG.suggestUrl`.
+4. The AI response is validated, then merged with the rule tiles. Anything that fails falls back to the rule tiles.
+5. The result goes into `CITIES[0].prep` → `renderPrepCard()` + `Shell.refreshLock()`, and into `BP.lastResult`.
+
+**Prompt.** `PROMPT_VERSION = "v1"`. `SYSTEM_PROMPT` in `lib/suggest.js` is the exact text from the PRD. Bump the version on any wording change.
+
+**Payload additions** (made in `briefingContext()`, Preston's builder, extended rather than replaced):
+- Each event gets `id` and a `window`, which is `null` for past events.
+- `today` gets `aqi`, `sunrise`, `sunset`, and `daytime` (a window from now to sunset, or now to midnight after dark).
+- The window comes from `BP.summarizeWindow()`:
+  - `maxTemp`, `minTemp`, `maxGust`, `maxRainChance` come from the hourly slice.
+  - `maxFeelsLike`/`minFeelsLike` are estimated per hour as hourly temp + (current feels-like − current temp), since the feed has no hourly feels-like.
+  - `maxPersonalFeelsLike`/`minPersonalFeelsLike` add the comfort offset. They're for clothing only.
+  - `maxUV`, `minHumidity` and `aqi` are daily values (listed in `dailyFields`). UV is 0 if the window doesn't overlap daylight.
+  - `precipEarlier` is the max rain chance from now to the window end (used by the ice rule).
+  - `source: "daily"` (daily hi/lo/gusts/rain) when there's no hourly data.
+
+**Rules** (`RULE_THRESHOLDS`, raw values only).
+- Which windows are evaluated:
+  - each upcoming **outdoor or unknown** event's window;
+  - if there are no upcoming events, the `daytime` window;
+  - indoor events never trigger tiles.
+- Thresholds:
+
+  | Tile | Triggers when |
+  |---|---|
+  | `alert` | Any official alert |
+  | `sun` | UV ≥ `getSunThreshold` (3, or 2 if sun-sensitive) |
+  | `heat` | Feels-like or temp ≥ 80°F |
+  | `cold` | Feels-like or temp < 50°F |
+  | `snow` | Any snowfall |
+  | `ice` | Temp ≤ 32°F with rain/snow chance ≥ 40% earlier in the day |
+  | `air` | AQI > 100 |
+  | `rain` | Rain chance ≥ 40% |
+  | `wind` | Gusts ≥ 25 mph |
+- One tile per type; the worst window wins. Details use the real numbers and name the event, e.g. `UV 10 during Beach volleyball`.
+
+**Validation** (`validateAIResponse`).
+1. Parse JSON. Code fences are stripped, and prose around a single object is tolerated.
+2. `headline` must be a non-empty string. Tiles with a type not in `PRESETS`, or an `other` tile with no title, are dropped.
+3. Long text is trimmed: headline 90, detail 60, `other` title 20, question 120 characters.
+4. `needs_clarification` must name a real event id, otherwise it becomes `null`.
+5. **Number check:** every number with a unit or label (`°`, `°F`, `degrees`, `%`, `mph`, `UV`, `AQI`) in the headline, details, titles or question must be within ±1 of an input number **of the same unit**. Input numbers are grouped by key name: temp/feels → °, rain/humidity → %, wind/gust → mph, uv → UV, aqi → AQI. Numbers inside input strings count for their own unit; unitless ones (e.g. "heat index up to 100") count for any unit. Clock times and unitless numbers in the AI text aren't checked. **Any failure rejects the whole AI response.**
+
+**Merge.** Rule tiles plus valid AI tiles, one per type:
+- If the AI wrote a tile of the same type as a rule tile, the rule tile **stays** but takes the AI's detail (`aiDetail: true`).
+- For AI tiles of the same type, the first wins.
+- Then `rankTiles()`: rank order, max 3. Safety ranks 1–2, so if 4+ rule tiles fire, the lowest-ranked is cut.
+
+**Fallback.** Used on no URL, network error, timeout (20 s client-side), Worker error, invalid JSON, invalid shape, number-check failure, or truncation (`stopReason: "max_tokens"`). The card shows the rule tiles plus `fallbackHeadline()` (payload numbers only), looks identical to an AI result, and shows no error to the user. `reason` records why.
+
+**`BP.lastResult`:** `{ promptVersion, source: "ai"|"fallback", reason, headline, tiles[{type, title?, detail, source: "rule"|"ai", aiDetail?}], needs_clarification, usage, latencyMs, stopReason, raw, at }`.
+
+**Card states** (`prepCard`):
+
+| State | What shows |
+|---|---|
+| Loading | Skeleton on first run |
+| Updating | Previous content dimmed, label says "Updating…" |
+| Normal | Headline + up to 3 tiles |
+| Nothing needed | Headline only |
+| Needs clarification | The question as the headline, with **Indoors** / **Outdoors** buttons. A tap runs `State.addEvent({...ev, setting})` (via `BP.addEvent`), which re-runs the pipeline |
+| Fallback | Same look as Normal |
+
+Only the current-location page (index 0) shows the card.
+
+**Re-runs.** Any `State` emit (scenario, profile, feedback, calendar access, events, reset) triggers a re-run after a 700 ms debounce.
+- Identical user messages are served from an in-memory cache (successful AI results only).
+- A newer run aborts the older in-flight request.
+
+**Presenter.**
+- "Show the work" shows the exact user message, including `safetyTiles`.
+- "What the AI returned" shows `BP.lastResult` read-only: source, reason, latency, tokens, each tile tagged *rule*, *rule · AI wording* or *AI*, and the raw model text.
+
+**Guardrail summary (cited in the PRD).**
+1. Safety tiles come from deterministic rules on **raw** forecast values. `personalFeelsLike` and `clothingWeight` never reach the rules.
+2. Personalization only lowers thresholds (sun 3 → 2).
+3. Rule tiles are merged *after* the AI, so the AI can reword a safety tile but cannot remove it.
+4. The prompt forbids contradicting or softening warnings, and any made-up number rejects the whole AI response.
+5. On any failure, the user still gets the rule tiles.
+6. Tests prove that "runs warm" and "runs cold" profiles get identical safety tiles.
+
 ### Interactions
 - **Swipe between cities:** `.pages` horizontal scroll-snap; page dots and ←/→ keys also work. `applyTheme(i)` swaps the sky/card CSS vars.
 - **Collapsing header:** a scroll listener sets `--p = scrollTop/190` (via rAF). CSS derives every header transform and opacity from `--p`. Overscroll sets `--pull`.
 - **Mode switch** (Conditions / Precipitation / Wind): `.seg` buttons. Re-renders `.hourly` and the daily card via `hourlyHTML()` and `dailyHTML()`. State is kept per city in `modeByCity`.
 - **Frame fit:** `fit()` sets `--s` to scale the 440×956 stage (minus 372px when the presenter panel is open). `shell.css` adds negative margins so the scaled stage is truly centered.
-- **Re-render:** `renderWeather()` rebuilds all city pages from `CITIES`. Call it after changing `CITIES` or after the AI fills in `c.prep`.
+- **Re-render:** `renderWeather()` rebuilds all city pages from `CITIES` (resets scroll). Call it after changing `CITIES`. For Be Prepared updates use `renderPrepCard()`, which keeps scroll position.
 - **Screens:** lock → (drag up / click) → home → (tap icon, zooms from icon) → app. Home indicator or Esc → home. Esc on home → lock. Weather shows onboarding the first time it opens if `!State.get().onboarded` (`BP.getPrefs().onboardedAt === null`).
 - **Demo state:** survives refresh (localStorage) but the phone always starts on the lock screen. "Reset demo" clears it.
 
@@ -187,25 +279,20 @@ The site is static (to be hosted on Vercel), so the browser can't hold an API ke
 **Done**
 - Main screen recreated: header, hourly strip, 10-day list in 3 modes, AQI, Wind compass, Moon, Sunset, UV, Feels Like, Averages, Precipitation, Visibility, Humidity, Pressure.
 - 7 swipeable cities with theme cross-fade; glass toolbar with page dots.
-- "Be Prepared" card above Conditions, with placeholder copy.
+- "Be Prepared" card above Conditions, driven by the AI pipeline (rules + Claude via the Worker, with fallback).
 - Be Prepared **data layer**: presets, prefs/feedback/events storage, comfort offset, safety guardrail, LLM context helper. 21 passing tests.
 - Phone shell: lock screen with Be Prepared notification, home screen (Weather + Calendar), app transitions, home indicator.
 - Calendar app with day timeline and add/edit/delete events tagged Indoor / Outdoor / Not sure (stored via `BP`).
 - Onboarding (calibration → clothing weight → sunburns easily → calendar permission), saved with `BP.saveOnboarding`.
 - 4 demo scenarios (typical LA day, beach + heat advisory, rainy commute, ambiguous events) and a presenter panel: profile controls, simulated feedback (shows `offsetF` learning), live `briefingContext()`.
-- **Suggest Worker** (`worker/`): locked-down Anthropic proxy with 18 passing tests. Not deployed yet. `config.js` has an empty `suggestUrl` placeholder.
+- **Suggest Worker** (`worker/`): locked-down Anthropic proxy with 18 passing tests. Deployed. Repo changes are pending redeploy (see the Worker section).
+- **Be Prepared pipeline:** event-window payload, safety rules, prompt v1, validation + unit-aware number check, merge, fallback, card states, clarification flow, presenter "What the AI returned". 28 pipeline tests. Verified end-to-end in headless Chrome against the live Worker (fallback path; AI path is blocked until the redeploy).
 
 **Open / ideas**
-- [ ] Real Be Prepared copy and logic. Use `rankTiles()` and the safety rules in `lib/comfort.js` (rules layer runs on **raw** values and its tiles are merged in *after* the LLM so they can't be dropped).
-- [ ] **LLM call: wire the client to the Suggest Worker.** The proxy now exists (`worker/`; see "Suggest Worker" above).
-  - Remaining client work: build `{ system, user }` from `briefingContext()` + rule tiles, then POST to `BP_CONFIG.suggestUrl`.
-  - The Worker returns free `text`, so the system prompt must ask for JSON (tiles `{type, title?, detail}` + `headline`, `needs_clarification`), and the client parses `text` and handles a parse failure.
-  - Set `c.prep`, then `renderWeather()`.
-- [ ] Deploy the Worker (secret not set yet). Then replace `https://REPLACE-ME.vercel.app` in `worker/wrangler.jsonc` with the real Vercel domain, **`https://weather-prd-prototype.vercel.app`**, and redeploy.
+- [ ] **Redeploy the Worker** (`cd worker && npx wrangler deploy`) to ship two changes: the Vercel origin in the allowlist, and `thinking: disabled`. Until then, the hosted site gets 403s and every AI call is cut off at `max_tokens`, so the app shows rule tiles only. Then re-check the AI path (expect `source: "ai"` in the presenter).
+- [ ] Consider structured outputs (`output_config.format` with a JSON schema) in the Worker to remove `invalid_json` failures entirely; check Haiku 5.5 support first.
 - [ ] Connect the Vercel project to GitHub so pushes auto-deploy (Ale installs the Vercel GitHub app on `aleyu0/weather`; steps in `docs/VERCEL.md`).
-- [ ] Fill `config.js` `suggestUrl`, then add `<script src="config.js">` to `index.html` when the UI calls the Worker.
 - [ ] Optional: rate limiting on the Worker (the Origin check alone doesn't stop scripts).
-- [ ] Map preset `icon` keys (`alert`, `sun`, `heat`, `cold`, `snow`, `ice`, `layers`, `rain`, `wind`, `water`, `air`, `sparkles`) to SVGs in `icons.js`. Only `layers` exists today.
 - [ ] Show `alerts` in the Weather UI (the real app shows a severe-weather card at the top).
 - [ ] Real post-event check-in in the phone UI (notification after an event ends → `State.addFeedback`). The presenter panel can already simulate ratings.
 - [ ] Eval script: golden cases run against the proxy → pass rate, latency, cost.
@@ -234,10 +321,23 @@ The site is static (to be hosted on Vercel), so the browser can't hold an API ke
 | 2026-11-29 | Worker uses raw `fetch`, not the Anthropic SDK | Keeps it dependency-free, matching the repo; it makes one fixed call. |
 | 2026-11-29 | Vercel hosts the static site only; no env vars or functions in Vercel | The key stays in the Worker (one place). Vercel project is on Preston's free Hobby account. |
 | 2026-11-29 | Upstream 429/529 → 503; other failures → 502; the response adds `stopReason` | Lets the client retry when the API is rate-limited or overloaded, and lets the eval table spot truncated answers. |
+| 2026-11-29 | Number check is unit-aware (°, %, mph, UV, AQI matched to same-unit input fields) | The spec's "match a value in the payload ±1" let "UV 12" pass because of a 12 mph gust. Same-unit matching is stricter and still allows payload values. |
+| 2026-11-29 | Event-window feels-like = hourly temp + current feels-like gap | The feed has no hourly feels-like. A single daily value hid afternoon heat and evening cold. The estimate is deterministic, comes from our code (not the AI), and is labeled in `feelsLikeMethod`. |
+| 2026-11-29 | Heat/cold rules also look at actual temp, not only feels-like | Only makes them more cautious (guardrail direction); covers windows where the feels-like estimate is missing. |
+| 2026-11-29 | Worker disables thinking (`thinking: {type: "disabled"}`) | Measured: with thinking on at effort `low`, 100% of calls hit the 700-token cap. The answer is ~200 tokens of JSON. |
+| 2026-11-29 | Be Prepared card only on the current-location page | The briefing is about the user's location and calendar; other cities showed placeholder text. |
+| 2026-11-29 | AI text is HTML-escaped everywhere it's rendered (card, lock screen, presenter) | Model output is untrusted input to `innerHTML`. |
 
 ## 7. Changelog
 Newest first. Format: `YYYY-MM-DD — who/where — what changed`.
 
+- 2026-11-29 — Claude Code (Mac) — Be Prepared pipeline:
+  - New: `lib/rules.js`, `lib/suggest.js` (prompt v1), `briefing.js`, `tests/pipeline.test.js`.
+  - `briefingContext()` extended with event `id` + `window`, `today.daytime`/`aqi`/`sunrise`/`sunset`.
+  - Real card states in `app.js`/`styles.css`; `PREP_ICONS` in `icons.js`.
+  - `config.js` URL set and loaded in `index.html` (+ new scripts).
+  - Presenter: exact user message + "What the AI returned". `shell.js`: escaped notification + `Shell.refreshLock`.
+  - Worker (not redeployed): Vercel origin, `thinking: disabled`. Not committed.
 - 2026-11-29 — Claude (cloud, for Preston) — Deployed `main` to Vercel (https://weather-prd-prototype.vercel.app). Added `docs/VERCEL.md`. No code changes.
 
 - 2026-11-29 — Claude Code (Mac) — Added Suggest Worker (`worker/`: wrangler.jsonc, src/index.js, src/handler.js, src/lib.js, test/worker.test.js, package.json), root `config.js` and `.gitignore`. No UI changes. Secret not yet set; not yet deployed.

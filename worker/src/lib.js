@@ -7,9 +7,12 @@ export const ANTHROPIC_VERSION = '2023-06-01';
 export const MODEL = 'claude-haiku-5-5';
 export const MAX_TOKENS = 700;
 // NOTE: no `temperature`. Claude Haiku 5.5 returns a 400 for any temperature other than 1.
-// Thinking is on by default on this model and counts toward max_tokens, so effort is pinned
-// to "low" to keep the 700-token cap for the answer itself.
+// Thinking is on by default on this model and counts toward max_tokens. Measured live
+// (2026-11-29): with effort "low" alone, every call used all 700 tokens and the JSON was cut off.
+// So thinking is disabled (accepted on Haiku 5.5 at effort low/medium/high); the whole
+// 700-token budget goes to the short JSON answer.
 export const EFFORT = 'low';
+export const THINKING = Object.freeze({ type: 'disabled' });
 export const UPSTREAM_TIMEOUT_MS = 15_000;
 
 /* ---------- request limits ---------- */
@@ -17,7 +20,7 @@ export const MAX_PROMPT_BYTES = 12 * 1024;   // system + user, UTF-8 bytes
 export const MAX_RAW_BODY_BYTES = 16 * 1024; // whole JSON body (prompt + JSON overhead)
 
 export const DEFAULT_ALLOWED_ORIGINS =
-  'http://localhost:*,http://127.0.0.1:*,https://REPLACE-ME.vercel.app';
+  'http://localhost:*,http://127.0.0.1:*,https://weather-prd-prototype.vercel.app';
 
 /* ---------- CORS / origin allowlist ---------- */
 
@@ -123,6 +126,7 @@ export function buildAnthropicPayload(system, user) {
   return {
     model: MODEL,
     max_tokens: MAX_TOKENS,
+    thinking: THINKING,
     output_config: { effort: EFFORT },
     system,
     messages: [{ role: 'user', content: user }],

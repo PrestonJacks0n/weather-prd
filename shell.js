@@ -46,7 +46,7 @@ const Shell = (() => {
           <span class="notif-body">
             <span class="notif-head"><b>Weather</b><span>now</span></span>
             <span class="notif-title">Be Prepared · ${c.temp}° ${c.condition}</span>
-            <span class="notif-text">${prep.headline || 'Your plan-aware briefing for today is ready.'}</span>
+            <span class="notif-text">${esc((prep.needsClarification && prep.needsClarification.question) || prep.headline || 'Your plan-aware briefing for today is ready.')}</span>
           </span>
         </button>
       </div>
@@ -187,5 +187,5 @@ const Shell = (() => {
 
   renderLock(); renderHome(); renderClock();
   go('lock');
-  return { go, showOnboarding, get current() { return current; } };
+  return { go, showOnboarding, refreshLock: renderLock, get current() { return current; } };
 })();

@@ -107,18 +107,40 @@ function briefingContext() {
   const now = nowMin();
   const hourAt = (h) => c.hourly.find((x) => x.hour === h);
 
+  // --- event-window inputs (lib/rules.js summarizeWindow) ---
+  const sunrise = toMin(d.sun.sunrise), sunset = toMin(d.sun.sunset);
+  const offsetF = BP.getPrefs().offsetF;
+  const daily = {
+    temp: c.temp, hi: c.hi, lo: c.lo, feelsLike: d.feels.value, uv: d.uv.value,
+    humidity: d.humidity.value, gusts: d.wind.gusts, chanceOfRain: c.daily[0].pop, aqi: d.aqi && d.aqi.value,
+  };
+  const hoursBetween = (from, to) => {           // hourly entries covering [from, to) minutes, from now on
+    const out = [];
+    for (let h = Math.floor(Math.max(from, now) / 60); h * 60 < to; h++) {
+      const x = hourAt(h % 24);
+      if (x) out.push({ hour: x.hour, temp: x.temp, icon: x.icon, chanceOfRain: x.pop, wind: x.wind, gust: x.gust });
+    }
+    return out;
+  };
+  const windowFor = (from, to, hours) => BP.summarizeWindow({
+    hours, daily, offsetF,
+    daylight: from < sunset && to > sunrise,
+    precipEarlier: Math.max(0, ...hoursBetween(now, to).map((x) => x.chanceOfRain)),
+  });
+
   const events = !s.calendarAccess ? [] : sortedEvents().map((e) => {
     const start = toMin(e.start), end = toMin(e.end);
     const past = end <= now;
-    const forecast = [];
-    if (!past) {
-      for (let h = Math.floor(Math.max(start, now) / 60); h * 60 < end; h++) {
-        const x = hourAt(h % 24);
-        if (x) forecast.push({ hour: x.hour, temp: x.temp, icon: x.icon, chanceOfRain: x.pop, wind: x.wind, gust: x.gust });
-      }
-    }
-    return { title: e.title, location: e.location, start: e.start, end: e.end, setting: e.setting, past, forecast };
+    const forecast = past ? [] : hoursBetween(start, end);
+    return {
+      id: e.id, title: e.title, location: e.location, start: e.start, end: e.end, setting: e.setting, past, forecast,
+      window: past ? null : windowFor(start, end, forecast),
+    };
   });
+
+  // Daytime = now → sunset (or now → midnight after dark). Used by the rules when there are no events.
+  const dayEnd = now < sunset ? sunset : 24 * 60;
+  const daytime = windowFor(now, dayEnd, hoursBetween(now, dayEnd));
 
   return {
     profile: { ...BP.buildPrefsContext(), calendarAccess: !!s.calendarAccess, onboarded: s.onboarded },
@@ -131,6 +153,9 @@ function briefingContext() {
       uv: d.uv.value, uvLabel: d.uv.label, sunThreshold: BP.getUserSunThreshold(),
       humidity: d.humidity.value, wind: d.wind.speed, gusts: d.wind.gusts,
       chanceOfRain: c.daily[0].pop,
+      aqi: daily.aqi,
+      sunrise: d.sun.sunrise, sunset: d.sun.sunset,
+      daytime,
     },
     alerts: c.alerts,
     events,

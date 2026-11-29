@@ -221,6 +221,16 @@ body.presenting { padding-right: 372px; }
 .pr-small { margin-top: 6px; padding: 5px 10px; border-radius: 8px; background: rgba(255,255,255,.08); font-size: 12px; }
 .pr-reset { width: 100%; margin-top: 18px; padding: 10px; border-radius: 10px; background: rgba(255,69,58,.14); color: #ff6961; font-weight: 600; }
 .pr-reset:hover { background: rgba(255,69,58,.22); }
+/* presenter: "What the AI returned" */
+.pr-ai-head { font-size: 13px; line-height: 18px; font-weight: 600; color: #fff; }
+.pr-tiles { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; font-size: 12px; line-height: 16px; color: #b8c0d4; }
+.pr-tiles b { color: #fff; font-weight: 600; margin-right: 4px; }
+.pr-tag { display: inline-block; margin-right: 6px; padding: 1px 6px; border-radius: 6px; font-style: normal; font-size: 10px; font-weight: 700; letter-spacing: .3px; text-transform: uppercase; }
+.pr-tag.rule { background: rgba(255,159,10,.18); color: #ffb340; }
+.pr-tag.ai { background: rgba(90,169,255,.18); color: #7fbcff; }
+.pr-warn { color: #ffb340; }
+.pr-ai details { margin-top: 8px; }
+.pr-ai summary { cursor: pointer; }
 @media (max-width: 520px) {
   .presenter { display: none; }
   body.presenting { padding-right: 0; }

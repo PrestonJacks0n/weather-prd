@@ -58,3 +58,21 @@ const UI_ICONS = {
   humidity: `<svg viewBox="0 0 18 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M1 4c2-1.5 4-1.5 6 0s4 1.5 6 0M1 8c2-1.5 4-1.5 6 0s4 1.5 6 0M1 12c2-1.5 4-1.5 6 0"/><path d="M14.5 9c1.2 1.6 2 2.8 2 3.8a2 2 0 0 1-4 0c0-1 .8-2.2 2-3.8z" fill="currentColor" stroke="none"/></svg>`,
   gauge: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="6.3"/><path d="M8 8 10.5 4.5M5 10.5h6"/></svg>`,
 };
+
+// Be Prepared tile icons, keyed by the preset `icon` field in lib/presets.js.
+// Reuses existing glyphs where they fit; the rest are simple original 24×24 line icons.
+const S24 = (body) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+const PREP_ICONS = {
+  alert: S24('<path d="M12 3.5 2.8 19.5h18.4z"/><path d="M12 9.5v4.5"/><circle cx="12" cy="16.8" r=".9" fill="currentColor" stroke="none"/>'),
+  sun: UI_ICONS.sunscreen,
+  heat: S24('<path d="M9 14.6V5a2.5 2.5 0 0 1 5 0v9.6a4.2 4.2 0 1 1-5 0z"/><path d="M11.5 9v8"/><path d="M18 4.5v1.5M20.5 7h1.5M19.8 4.7l-1 1"/>'),
+  cold: S24('<path d="M9 14.6V5a2.5 2.5 0 0 1 5 0v9.6a4.2 4.2 0 1 1-5 0z"/><path d="M11.5 15v2"/><path d="M18 5.5h4"/>'),
+  snow: S24('<path d="M12 2.5v19M3.8 7.25l16.4 9.5M3.8 16.75l16.4-9.5"/><path d="M9.5 4 12 6l2.5-2M9.5 20 12 18l2.5 2"/>'),
+  ice: S24('<path d="M3 4.5h18"/><path d="M5 4.5 6.5 13 8 4.5M10.5 4.5 12 17l1.5-12.5M16 4.5l1.5 8 1.5-8"/><path d="M4 20.5h16"/>'),
+  layers: UI_ICONS.layers,
+  rain: UI_ICONS.umbrella,
+  wind: UI_ICONS.wind,
+  water: S24('<path d="M9 2.5h6M9.5 2.5v3L7 9v10.5a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V9l-2.5-3.5v-3"/><path d="M7 13h10"/>'),
+  air: UI_ICONS.aqi,
+  sparkles: UI_ICONS.sparkle,
+};

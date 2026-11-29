@@ -46,6 +46,11 @@ const Presenter = (() => {
         <button class="pr-small" data-copy>Copy JSON</button>
       </section>
 
+      <section class="pr-ai">
+        <h3>What the AI returned <span class="pr-sub pr-ai-meta"></span></h3>
+        <div class="pr-ai-body"><p class="pr-note">Waiting for the first briefing…</p></div>
+      </section>
+
       <button class="pr-reset">Reset demo</button>
     </div>`;
 
@@ -66,7 +71,8 @@ const Presenter = (() => {
     el.querySelector('.pr-offset').textContent = s.onboarded ? `comfort offset ${fmtOffset(p.offsetF)}` : 'not onboarded yet';
     const n = s.feedback.length;
     el.querySelector('.pr-fb').textContent = n ? `${n} rating${n > 1 ? 's' : ''} logged · last: ${s.feedback[n - 1].rating.replace('_', ' ')}` : 'No feedback yet.';
-    json.textContent = JSON.stringify(briefingContext(), null, 2);
+    const ctx = briefingContext();
+    json.textContent = JSON.stringify(BP.buildUserInput(ctx, BP.evaluateRules(ctx)), null, 2); // exact user message
   }
 
   function setOpen(open) {
@@ -96,6 +102,30 @@ const Presenter = (() => {
     else if (t.classList.contains('pr-close')) setOpen(false);
     else if (t.classList.contains('pr-toggle')) setOpen(true);
   });
+
+  // Read-only view of BP.lastResult (set by briefing.js after every run).
+  const TAG = { rule: 'rule', ai: 'AI' };
+  function renderAI() {
+    const r = BP.lastResult;
+    if (!r) return;
+    const meta = [r.source === 'ai' ? 'AI' : 'Fallback (rules only)', `prompt ${r.promptVersion}`];
+    if (r.latencyMs != null) meta.push(`${r.latencyMs} ms`);
+    if (r.usage) meta.push(`${r.usage.input_tokens} in / ${r.usage.output_tokens} out tokens`);
+    if (r.stopReason === 'max_tokens') meta.push('hit max_tokens');
+    el.querySelector('.pr-ai-meta').textContent = meta.join(' · ');
+    const tile = (t) => {
+      const title = t.type === 'other' ? t.title : BP.PRESETS.types[t.type].title;
+      const tag = t.source === 'rule' && t.aiDetail ? 'rule · AI wording' : TAG[t.source] || t.source;
+      return `<li><i class="pr-tag ${t.source}">${esc(tag)}</i><b>${esc(title)}</b> ${esc(t.detail)}</li>`;
+    };
+    el.querySelector('.pr-ai-body').innerHTML = `
+      ${r.reason ? `<p class="pr-note pr-warn">Fallback reason: ${esc(r.reason)}</p>` : ''}
+      <p class="pr-ai-head">${esc(r.headline)}</p>
+      ${r.tiles.length ? `<ul class="pr-tiles">${r.tiles.map(tile).join('')}</ul>` : '<p class="pr-note">No tiles (nothing needed).</p>'}
+      ${r.needs_clarification ? `<p class="pr-note">Asks about event <code>${esc(r.needs_clarification.eventId)}</code>: ${esc(r.needs_clarification.question)}</p>` : ''}
+      ${r.raw ? `<details><summary class="pr-note">Raw model text</summary><pre class="pr-json">${esc(r.raw)}</pre></details>` : ''}`;
+  }
+  document.addEventListener('bp:suggest', renderAI);
 
   State.subscribe(render);
   document.addEventListener('screenchange', render);
