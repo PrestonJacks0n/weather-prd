@@ -321,8 +321,18 @@ function pageHTML(c, idx) {
 const device = document.querySelector('.device');
 const pages = document.querySelector('.pages');
 const dots = document.querySelector('.dots');
-pages.innerHTML = CITIES.map(pageHTML).join('');
-dots.innerHTML = CITIES.map((_, i) => `<button class="dot ${i === 0 ? 'loc' : ''}" data-i="${i}" aria-label="${CITIES[i].name}">${i === 0 ? UI_ICONS.location : ''}</button>`).join('');
+
+// (Re)render every city page. Called once on load, and again by state.js when the
+// demo scenario changes CITIES[0], or by the AI layer after it fills in `c.prep`.
+function renderWeather() {
+  pages.innerHTML = CITIES.map(pageHTML).join('');
+  dots.innerHTML = CITIES.map((_, i) => `<button class="dot ${i === 0 ? 'loc' : ''}" data-i="${i}" aria-label="${CITIES[i].name}">${i === 0 ? UI_ICONS.location : ''}</button>`).join('');
+  CITIES.forEach((_, i) => { modeByCity[i] = 'conditions'; });
+  wireHeaders();
+  pages.scrollLeft = 0;
+  current = 0;
+  applyTheme(0);
+}
 
 function applyTheme(i) {
   const t = THEMES[CITIES[i].theme] || THEMES.cloudy;
@@ -332,7 +342,6 @@ function applyTheme(i) {
   dots.querySelectorAll('.dot').forEach((d, k) => d.classList.toggle('on', k === i));
 }
 let current = 0;
-applyTheme(0);
 
 // Swiping between cities
 pages.addEventListener('scroll', () => {
@@ -347,7 +356,7 @@ addEventListener('keydown', (e) => {
 });
 
 // Collapsing header, driven 1:1 by scroll position
-document.querySelectorAll('.page').forEach((page) => {
+function wireHeaders() { document.querySelectorAll('.page').forEach((page) => {
   const sc = page.querySelector('.scroller');
   const header = page.querySelector('.header');
   let raf = 0;
@@ -360,7 +369,8 @@ document.querySelectorAll('.page').forEach((page) => {
   };
   sc.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(update); }, { passive: true });
   update();
-});
+}); }
+renderWeather();
 
 // Mode switcher (Conditions / Precipitation / Wind)
 pages.addEventListener('click', (e) => {
@@ -385,7 +395,8 @@ pages.addEventListener('click', (e) => {
 
 // Fit the device frame in the browser window (desktop)
 function fit() {
-  const s = Math.min(1, (innerHeight - 48) / 982, (innerWidth - 48) / 466);
+  const panel = document.body.classList.contains('presenting') ? 372 : 0; // presenter.js side panel
+  const s = Math.min(1, (innerHeight - 48) / 982, (innerWidth - 48 - panel) / 466);
   document.documentElement.style.setProperty('--s', s);
 }
 addEventListener('resize', fit); fit();

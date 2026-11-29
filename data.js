@@ -11,7 +11,7 @@ function rng(seed) {
 }
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const TODAY_INDEX = 0; // Sunday
+const TODAY_INDEX = new Date().getDay(); // real weekday, so the 10-day list matches the calendar
 
 // Sky + card tint per look. Values are interpolated via @property in CSS.
 const THEMES = {
@@ -89,6 +89,7 @@ function makeCity(o) {
     temp: o.temp, condition: o.condition, hi: o.hi, lo: o.lo,
     nowHour: o.nowHour, nowMinute: o.nowMinute ?? 35,
     hourly, daily,
+    alerts: o.alerts || [], // official alerts from the feed, e.g. [{ type: 'Heat Advisory', source, until, text }]
     prep: o.prep || DEFAULT_PREP,
     details: Object.assign({
       aqi: { value: 42, label: 'Good', desc: 'Air quality index is 42, which is similar to yesterday at about this time.' },
