@@ -47,7 +47,7 @@ open index.html          # macOS; or open the file in any browser
 
 ## 3. Architecture
 
-Plain HTML/CSS/JS, no framework. Scripts load in this order: `icons.js` → `data.js` → `config.js` → `lib/presets.js` → `lib/comfort.js` → `lib/storage.js` → `lib/rules.js` → `lib/suggest.js` → `scenarios.js` → `state.js` → `app.js` → `shell.js` → `calendar.js` → `presenter.js` → `briefing.js`. They are classic scripts sharing globals, not ES modules.
+Plain HTML/CSS/JS, no framework. Scripts load in this order: `icons.js` → `data.js` → `config.js` → `lib/presets.js` → `lib/comfort.js` → `lib/storage.js` → `lib/rules.js` → `lib/suggest.js` → `lib/history.js` → `scenarios.js` → `state.js` → `app.js` → `shell.js` → `calendar.js` → `presenter.js` → `briefing.js`. They are classic scripts sharing globals, not ES modules.
 
 The demo is a whole phone: **lock screen → home screen → Weather or Calendar app**. Each is a `<section class="screen" data-screen="…">` inside `.device`; `Shell.go(name)` shows one. On desktop a **presenter panel** sits beside the phone.
 
@@ -60,7 +60,7 @@ The demo is a whole phone: **lock screen → home screen → Weather or Calendar
 | `state.js` | UI glue over `BP`. `State.get()` → `{scenarioId, calendarAccess, prefs, onboarded, events, feedback}` (prefs/events/feedback read from `BP`). Mutators (`saveOnboarding`, `setPrefs`, `addFeedback`, `addEvent`, `removeEvent`, `setCalendarAccess`, `reset`) call `BP` then notify `State.subscribe()` listeners. Only demo-only bits (`scenarioId`, `calendarAccess`) are stored by this file, in `bp.demo.v1`. `loadScenario(id)` swaps `CITIES[0]`, seeds that scenario's events, re-renders. **`briefingContext()` = the exact object to send to the LLM** (profile, today's conditions, alerts, each event with its hourly forecast slice). Helpers: `toMin`, `pad2`, `nowMin`, `clockText`, `sortedEvents`. |
 | `shell.js` | `Shell.go(name)`; lock screen (time, date, Be Prepared notification; drag up or click to unlock; tap notification → Weather); home screen icons; home indicator and Esc → home; status-bar clock; first-run onboarding sheet in Weather: 4 one-tap steps → `BP.saveOnboarding({calibration, clothingWeight, sunSensitive})` (calibrated against current feels-like), then calendar permission. Fires a `screenchange` event on `document`. |
 | `calendar.js` | Calendar app: day timeline for today from `BP` events, now-line, add/edit/delete sheet with Indoor / Outdoor / Not sure. |
-| `presenter.js` | Desktop-only panel: scenario presets, profile (calibration, clothing weight, sunburns easily, calendar access, live comfort offset, replay onboarding), simulated feedback ratings, jump to screen, live "Show the work" JSON of `briefingContext()`, Reset demo. Open by default at ≥1100px wide, collapsible; hidden ≤520px. |
+| `presenter.js` | Desktop-only panel with a toggle at the top between two views. **Demo controls:** scenario presets, profile (calibration, clothing weight, sunburns easily, calendar access, live comfort offset, replay onboarding), simulated feedback ratings, jump to screen, "Show the work" (exact user message), "What the AI returned" + **Regenerate**, Reset demo. **AI history:** every recorded run with checks, latency, tokens, cost, raw output and exact input; Export JSON / Clear history / Clear cache. Open by default at ≥1100px wide, collapsible; hidden ≤520px. |
 | `icons.js` | `WEATHER_ICONS` (cloud, sun, partly, moon, moon-cloud, rain), `UI_ICONS` (UI and section-label glyphs, plus `layers`, `umbrella`, `sunscreen`, `sparkle`), and `PREP_ICONS`, which maps every preset `icon` key (`alert`, `sun`, `heat`, `cold`, `snow`, `ice`, `layers`, `rain`, `wind`, `water`, `air`, `sparkles`) to an SVG. All drawn from scratch as inline SVG. |
 | `data.js` | `makeCity(spec)` builds the data shape; `CITIES` array (Los Angeles = real values from screenshots, plus 6 generated cities); `THEMES`; `DEFAULT_PREP`. |
 | `app.js` | Renders everything from `CITIES` with template strings, then wires up the interactions. `prepCard(c)` renders the Be Prepared card states (current-location page only); `renderPrepCard()` re-renders just that card; `esc()` HTML-escapes AI text. |
@@ -73,6 +73,8 @@ The demo is a whole phone: **lock screen → home screen → Weather or Calendar
 | `lib/suggest.js` | **AI pipeline** (pure + one fetch): `PROMPT_VERSION`, `SYSTEM_PROMPT`, `buildUserInput()`, `validateAIResponse()` (JSON + number check), `mergeTiles()`, `fallbackHeadline()`, `runSuggest()`. |
 | `briefing.js` | Browser glue: payload → rules → `runSuggest` → card, lock-screen notification, `BP.lastResult`, `bp:suggest` event. Debounce, response cache, clarification buttons. |
 | `tests/pipeline.test.js` | 28 tests: rule thresholds and guardrail, event windows, number check, validation, merge, fallback with mocked fetch. |
+| `lib/history.js` | **Persistent AI cache + generation history** (localStorage, never throws): `cacheKey/cacheGet/cacheSet/clearCache`, `recordRun/getHistory/clearHistory`, `evaluateRun()` (per-run checks), `estimateCostUSD()`. |
+| `tests/history.test.js` | 12 tests: exact-match cache, prompt-version invalidation, LRU bound, quota handling, corrupt storage, history bound, per-run checks, cost. |
 | `config.js` | `window.BP_CONFIG = { suggestUrl }`: the Worker's public URL (`https://be-prepared-suggest.alessioyu.workers.dev/suggest`). Loaded in `index.html`. |
 | `worker/` | Cloudflare Worker `be-prepared-suggest`: a locked-down proxy to the Anthropic API. Its own `package.json` (ESM), `wrangler.jsonc`, `src/`, `test/`. See "Suggest Worker" below. |
 | `docs/VERCEL.md` | Vercel hosting: current state, switching a local folder to the new repo, linking the site to the Worker, visibility, costs. |
@@ -131,7 +133,7 @@ The site is static (to be hosted on Vercel), so the browser can't hold an API ke
   - `npx wrangler dev` (local, reads `worker/.dev.vars`)
   - `npx wrangler deploy`
 - **Deployed URL:** `https://be-prepared-suggest.alessioyu.workers.dev/suggest` (secret set by Ale).
-  - ⚠️ **Repo is ahead of the deployed Worker** until someone runs `npx wrangler deploy` from `worker/`: thinking is still on (every call hits `max_tokens`, so the app falls back to rules only). The allowlist is already live (set in the dashboard).
+  - Deployed version matches the repo (redeployed 2026-11-29 with `thinking: disabled`; verified live: `source: "ai"`, ~220 output tokens, ~1.4 s).
 - **Contract** (`POST /suggest`):
   - Request: `{ system: string, user: string }`. Both must be non-empty strings, ≤ 12 KB combined (UTF-8). Any other field is **ignored**.
   - 200: `{ text, model, usage: { input_tokens, output_tokens }, latencyMs, stopReason }`. `stopReason: "max_tokens"` means `text` was cut off.
@@ -224,7 +226,7 @@ The site is static (to be hosted on Vercel), so the browser can't hold an API ke
 
 **Fallback.** Used on no URL, network error, timeout (20 s client-side), Worker error, invalid JSON, invalid shape, number-check failure, or truncation (`stopReason: "max_tokens"`). The card shows the rule tiles plus `fallbackHeadline()` (payload numbers only), looks identical to an AI result, and shows no error to the user. `reason` records why.
 
-**`BP.lastResult`:** `{ promptVersion, source: "ai"|"fallback", reason, headline, tiles[{type, title?, detail, source: "rule"|"ai", aiDetail?}], needs_clarification, usage, latencyMs, stopReason, raw, at }`.
+**`BP.lastResult`:** `{ promptVersion, source: "ai"|"fallback", reason, headline, tiles[{type, title?, detail, source: "rule"|"ai", aiDetail?}], needs_clarification, usage, latencyMs, stopReason, raw, cached, cachedAt, at }`. `cached: true` means it came from the persistent cache (no Worker call).
 
 **Card states** (`prepCard`):
 
@@ -240,11 +242,32 @@ The site is static (to be hosted on Vercel), so the browser can't hold an API ke
 Only the current-location page (index 0) shows the card.
 
 **Re-runs.** Any `State` emit (scenario, profile, feedback, calendar access, events, reset) triggers a re-run after a 700 ms debounce.
-- Identical user messages are served from an in-memory cache (successful AI results only).
+- **Persistent cache** (`lib/history.js`, `bp.aicache.v1`): key = `PROMPT_VERSION` + the exact user message, compared in full (the FNV hash is only an index).
+  - Hits are served instantly with no Worker call, including after a page reload. A prompt version bump never reuses old answers.
+  - Only successful AI results are cached; fallbacks retry. LRU, max 50 entries.
+  - **Regenerate** (`Briefing.regenerate()`) skips the cache, makes a fresh call, and replaces the entry on success.
 - A newer run aborts the older in-flight request.
 
-**Presenter.**
+**Presenter.** A toggle at the top switches between **Demo controls** and **AI history**.
 - "Show the work" shows the exact user message, including `safetyTiles`.
+- "What the AI returned" has a **Regenerate** button (disabled while a call is running) and shows "cached HH:MM" when the result came from the cache.
+- **AI history** (`bp.history.v1`, last 100 runs, oldest dropped):
+  - Recording: every real run is recorded, both AI and fallback, auto or regenerate. Cache hits are not recorded, since nothing new ran.
+  - Summary stats: AI-used %, checks-passed %, average AI latency, estimated cost.
+  - Each run opens to show its checks, output (tiles tagged rule / AI), raw model text, and the exact input.
+  - **Export JSON** downloads `{ exportedAt, promptVersion, systemPrompt, runs }` for eval scripts.
+  - **Clear history** asks for confirmation; **Clear cache** doesn't.
+  - History survives reloads and **Reset demo**.
+- **Per-run checks** (`evaluateRun`) are derived from the PRD rules. This is **not a full eval set**:
+
+  | Check | Result |
+  |---|---|
+  | AI output passed validation | Fail = fallback, with the reason |
+  | Safety tiles kept | Warn if only the 3-tile cap cut one |
+  | Asks about upcoming unknown events | AI runs only |
+  | Length limits | |
+  | Tile types from presets | |
+- **Cost** uses Claude Haiku 5.5 list price $0.10 / $0.50 per MTok (`PRICE_PER_MTOK`, as of 2026-11). Verify before quoting it.
 - "What the AI returned" shows `BP.lastResult` read-only: source, reason, latency, tokens, each tile tagged *rule*, *rule · AI wording* or *AI*, and the raw model text.
 
 **Guardrail summary (cited in the PRD).**
@@ -296,15 +319,15 @@ Only the current-location page (index 0) shows the card.
 - Onboarding (calibration → clothing weight → sunburns easily → calendar permission), saved with `BP.saveOnboarding`.
 - 4 demo scenarios (typical LA day, beach + heat advisory, rainy commute, ambiguous events) and a presenter panel: profile controls, simulated feedback (shows `offsetF` learning), live `briefingContext()`.
 - **Suggest Worker** (`worker/`): locked-down Anthropic proxy with 18 passing tests. Deployed. Repo changes are pending redeploy (see the Worker section).
-- **Be Prepared pipeline:** event-window payload, safety rules, prompt v1, validation + unit-aware number check, merge, fallback, card states, clarification flow, presenter "What the AI returned". 28 pipeline tests. Verified end-to-end in headless Chrome against the live Worker (fallback path; AI path is blocked until the redeploy).
+- **Be Prepared pipeline:** event-window payload, safety rules, prompt v1, validation + unit-aware number check, merge, fallback, card states, clarification flow, presenter "What the AI returned". 28 pipeline tests. Verified end-to-end in headless Chrome against the live Worker, both AI and fallback paths.
+- **AI cache + history:** persistent exact-input cache, Regenerate, presenter AI history view with per-run checks and Export JSON. 12 tests; verified in the browser (a reload served from cache with 0 Worker calls).
 
 **Open / ideas**
-- [ ] **Redeploy the Worker** (`cd worker && npx wrangler deploy`) to ship `thinking: disabled`. The allowlist is already live via the dashboard, including Vercel and GitHub Pages. Until then, the hosted site gets 403s and every AI call is cut off at `max_tokens`, so the app shows rule tiles only. Then re-check the AI path (expect `source: "ai"` in the presenter).
 - [ ] Consider structured outputs (`output_config.format` with a JSON schema) in the Worker to remove `invalid_json` failures entirely; check Haiku 5.5 support first.
 - [ ] Optional: rate limiting on the Worker (the Origin check alone doesn't stop scripts).
 - [ ] Show `alerts` in the Weather UI (the real app shows a severe-weather card at the top).
 - [ ] Real post-event check-in in the phone UI (notification after an event ends → `State.addFeedback`). The presenter panel can already simulate ratings.
-- [ ] Eval script: golden cases run against the proxy → pass rate, latency, cost.
+- [ ] Eval script: golden cases run against the proxy → pass rate, latency, cost. Can read the presenter's **Export JSON** (`runs[].input` / `result` / `checks`).
 - [ ] Optionally make Be Prepared more compact so Conditions stays visible on first load.
 - [ ] Map and Locations-list buttons are not implemented.
 - [ ] Real data adapter (API → `makeCity` shape).
@@ -337,11 +360,18 @@ Only the current-location page (index 0) shows the card.
 | 2026-11-29 | Worker disables thinking (`thinking: {type: "disabled"}`) | Measured: with thinking on at effort `low`, 100% of calls hit the 700-token cap. The answer is ~200 tokens of JSON. |
 | 2026-11-29 | Be Prepared card only on the current-location page | The briefing is about the user's location and calendar; other cities showed placeholder text. |
 | 2026-11-29 | AI text is HTML-escaped everywhere it's rendered (card, lock screen, presenter) | Model output is untrusted input to `innerHTML`. |
+| 2026-11-29 | AI cache persists in localStorage, keyed by prompt version + exact input | Reloads mid-demo are instant and free; a prompt change can't serve stale answers. Only AI successes are cached, so fallbacks retry. |
+| 2026-11-29 | History records real runs only (not cache hits) and survives Reset demo | Each row is one billed call (or a fallback), so stats like latency and cost stay honest. History is eval data, not demo state. |
 | 2026-11-29 | Preston's repo is the source of truth; Ale's repo is a mirror (push to both, fetch from Preston's) | Preston's Vercel project deploys from his repo; Ale keeps a copy (and GitHub Pages) on his own account. |
 
 ## 7. Changelog
 Newest first. Format: `YYYY-MM-DD — who/where — what changed`.
 
+- 2026-11-29 — Claude Code (Mac) — AI cache + generation history:
+  - New `lib/history.js` (persistent exact-input cache, run history, per-run checks, cost) and `tests/history.test.js`.
+  - `briefing.js` uses the cache, records runs, adds `Briefing.regenerate()`.
+  - Presenter: Demo controls ⇄ AI history toggle, Regenerate button, history list with checks / input / output, Export JSON.
+  - Styles in `shell.css`. Worker redeploy confirmed live.
 - 2026-11-29 — Claude Code (Mac) — `PrestonJacks0n/weather-prd` is the source of truth again; `aleyu0/weather` is a push mirror (documented the remote setup). Synced the Worker allowlist in `wrangler.jsonc` + `src/lib.js` default with the dashboard (added `https://aleyu0.github.io`); Worker tests updated.
 - 2026-11-29 — Claude Code (Mac) — Be Prepared pipeline:
   - New: `lib/rules.js`, `lib/suggest.js` (prompt v1), `briefing.js`, `tests/pipeline.test.js`.

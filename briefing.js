@@ -2,20 +2,27 @@
 //   payload:  briefingContext()            (state.js, Preston's builder, extended with event windows)
 //   rules:    BP.evaluateRules(payload)    (lib/rules.js — raw values only)
 //   AI call:  BP.runSuggest(...)           (lib/suggest.js — validation, number check, merge, fallback)
+//   cache:    BP.cacheGet / BP.cacheSet    (lib/history.js — exact input → AI result, persists in localStorage)
+//   history:  BP.recordRun                 (lib/history.js — every real run, for the presenter's history view)
 //   output:   CITIES[0].prep → renderPrepCard(), lock-screen notification, BP.lastResult, 'bp:suggest' event
 //
 // Re-runs (debounced) whenever State emits: scenario, profile, feedback, calendar access, events, reset.
-// Identical inputs are served from an in-memory cache, so toggling back and forth doesn't re-bill.
+// Identical inputs (same prompt version + same user message) are served from the persistent cache,
+// so reloads and toggling back and forth don't re-bill. Briefing.regenerate() bypasses the cache.
 
 const Briefing = (() => {
   const DEBOUNCE_MS = 700;
-  const cache = new Map();   // user message → AI result (only successful AI results are cached)
   let timer = 0;
   let inflight = null;       // AbortController of the current request
   let seq = 0;
-  let lastKey = null;        // input of the result currently on screen
+  let lastKey = null;        // cache key of the result currently on screen
 
   const url = () => (window.BP_CONFIG && window.BP_CONFIG.suggestUrl) || '';
+  const scenario = () => {
+    const id = State.get().scenarioId;
+    const sc = SCENARIOS.find((s) => s.id === id);
+    return { scenarioId: id, scenarioLabel: sc ? sc.label : id };
+  };
 
   function show(prep) {
     CITIES[0].prep = prep;
@@ -23,9 +30,9 @@ const Briefing = (() => {
     if (window.Shell && Shell.refreshLock) Shell.refreshLock();
   }
 
-  function apply(result, key) {
+  function apply(result, key, meta = {}) {
     lastKey = key;
-    BP.lastResult = { ...result, at: new Date().toISOString() };
+    BP.lastResult = { ...result, cached: !!meta.cachedAt, cachedAt: meta.cachedAt || null, at: new Date().toISOString() };
     show({
       status: 'ready',
       source: result.source,
@@ -36,12 +43,18 @@ const Briefing = (() => {
     document.dispatchEvent(new CustomEvent('bp:suggest', { detail: BP.lastResult }));
   }
 
-  async function run() {
+  /** @param {{force?: boolean}} [opts]  force = skip the cache (Regenerate) */
+  async function run(opts = {}) {
     const payload = briefingContext();
     const ruleTiles = BP.evaluateRules(payload);
-    const key = BP.buildUserMessage(payload, ruleTiles);
-    if (key === lastKey && !inflight) return;                       // nothing that matters changed
-    if (cache.has(key)) { if (inflight) inflight.abort(); inflight = null; apply(cache.get(key), key); return; }
+    const userMessage = BP.buildUserMessage(payload, ruleTiles);
+    const key = BP.cacheKey(BP.PROMPT_VERSION, userMessage);
+
+    if (!opts.force) {
+      if (key === lastKey && !inflight) return;                      // nothing that matters changed
+      const hit = BP.cacheGet(key);
+      if (hit) { if (inflight) inflight.abort(); inflight = null; seq++; apply(hit.result, key, { cachedAt: hit.at }); return; }
+    }
 
     if (inflight) inflight.abort();                                  // newest input wins
     const ctrl = new AbortController();
@@ -49,12 +62,15 @@ const Briefing = (() => {
     const mine = ++seq;
     const p = CITIES[0].prep;
     show(p && p.status === 'ready' ? { ...p, updating: true } : { status: 'loading' });
+    document.dispatchEvent(new CustomEvent('bp:running', { detail: { force: !!opts.force } }));
 
     const result = await BP.runSuggest({ payload, ruleTiles, url: url(), signal: ctrl.signal });
     if (mine !== seq) return;                                        // a newer run took over
     inflight = null;
     if (result.reason) console.info('[Be Prepared] fallback:', result.reason);
-    if (result.source === 'ai') cache.set(key, result);
+    if (result.source === 'ai') BP.cacheSet(key, result);            // fallbacks are never cached (they retry)
+    BP.recordRun({ input: BP.buildUserInput(payload, ruleTiles), result, trigger: opts.force ? 'regenerate' : 'auto', ...scenario() });
+    document.dispatchEvent(new CustomEvent('bp:history'));
     apply(result, key);
   }
 
@@ -76,9 +92,13 @@ const Briefing = (() => {
 
   State.subscribe(() => schedule());
 
-  // First paint: skeleton, then run right away.
+  // First paint: skeleton, then run right away (a cached answer shows instantly).
   show({ status: 'loading' });
   schedule(0);
 
-  return { run: () => schedule(0), clearCache: () => cache.clear() };
+  return {
+    /** Re-run the current input with a fresh call, ignoring the cache. Replaces the cache entry on success. */
+    regenerate: () => { clearTimeout(timer); return run({ force: true }); },
+    get busy() { return !!inflight; },
+  };
 })();
