@@ -55,12 +55,12 @@ The demo is a whole phone: **lock screen → home screen → Weather or Calendar
 |---|---|
 | `index.html` | Device: `#app-weather` screen (sky, `.pages`, toolbar), `#app-calendar`, `#home`, `#lock`, shared status bar, Dynamic Island, `.homebar` (home indicator). `.presenter` panel outside the device. |
 | `styles.css` | Weather UI styling. Uses `@property`-registered CSS vars (`--sky-top/mid/bot`, `--card`, `--wisp`, `--sun`) so the theme cross-fades between cities. |
-| `shell.css` | Lock/home screens, app open/close transitions, bottom sheets, Calendar app, presenter panel, and the frame-centering fix. |
+| `shell.css` | Lock/home screens, app open/close transitions, bottom sheets, Calendar app, presenter panel, and the frame-centering fix. Presenter styles use scoped tokens (`--pr-*` on `.presenter`): one accent (blue = selection/AI), amber = rules/warnings, green = pass, red = fail/destructive. Presenter class names are all `pr-` prefixed, because generic names like `.sky` and `.danger` already exist globally. |
 | `scenarios.js` | `SCENARIOS`: demo presets. Each = a `makeCity()` spec for the current-location page (or `null` = default LA) + that day's calendar events. These fixed forecasts are "the feed" for the demo. |
 | `state.js` | UI glue over `BP`. `State.get()` → `{scenarioId, calendarAccess, prefs, onboarded, events, feedback}` (prefs/events/feedback read from `BP`). Mutators (`saveOnboarding`, `setPrefs`, `addFeedback`, `addEvent`, `removeEvent`, `setCalendarAccess`, `reset`) call `BP` then notify `State.subscribe()` listeners. Only demo-only bits (`scenarioId`, `calendarAccess`) are stored by this file, in `bp.demo.v1`. `loadScenario(id)` swaps `CITIES[0]`, seeds that scenario's events, re-renders. **`briefingContext()` = the exact object to send to the LLM** (profile, today's conditions, alerts, each event with its hourly forecast slice). Helpers: `toMin`, `pad2`, `nowMin`, `clockText`, `sortedEvents`. |
 | `shell.js` | `Shell.go(name)`; lock screen (time, date, Be Prepared notification; drag up or click to unlock; tap notification → Weather); home screen icons; home indicator and Esc → home; status-bar clock; first-run onboarding sheet in Weather: 4 one-tap steps → `BP.saveOnboarding({calibration, clothingWeight, sunSensitive})` (calibrated against current feels-like), then calendar permission. Fires a `screenchange` event on `document`. |
 | `calendar.js` | Calendar app: day timeline for today from `BP` events, now-line, add/edit/delete sheet with Indoor / Outdoor / Not sure. |
-| `presenter.js` | Desktop-only panel with a toggle at the top between two views. **Demo controls:** scenario presets, profile (calibration, clothing weight, sunburns easily, calendar access, live comfort offset, replay onboarding), simulated feedback ratings, jump to screen, "Show the work" (exact user message), "What the AI returned" + **Regenerate**, Reset demo. **AI history:** every recorded run with checks, latency, tokens, cost, raw output and exact input; Export JSON / Clear history / Clear cache. Open by default at ≥1100px wide, collapsible; hidden ≤520px. |
+| `presenter.js` | Desktop-only panel. The view tabs (Demo controls / AI history, with a run-count badge) are the header. **Demo controls**, top to bottom: Scenario (icon rows; only the selected one shows its description), User profile (labelled Temperature/Clothing segments, switches, comfort-offset chip, replay onboarding), Simulate feedback (2×2 colour-coded ratings), AI briefing (source chip, **Regenerate**, headline + tiles tagged Rule / Rule · AI wording / AI, meta line, collapsible "Input sent to the AI" and "Raw model text"), Jump to, and a quiet Reset demo footer. **AI history:** stat strip (AI used, checks, latency, cost), Export JSON, expandable runs (checks, output, raw text, exact input), with Clear cache / Clear history at the bottom. Every code block (`code()` helper) scrolls inside itself, never the panel, and has a copy-to-clipboard icon; raw model text wraps. Panel-only SVG icons live in `I` inside `presenter.js` (built with `S24` from `icons.js`). Open by default at ≥1100px wide, collapsible; hidden ≤520px. |
 | `icons.js` | `WEATHER_ICONS` (cloud, sun, partly, moon, moon-cloud, rain), `UI_ICONS` (UI and section-label glyphs, plus `layers`, `umbrella`, `sunscreen`, `sparkle`), and `PREP_ICONS`, which maps every preset `icon` key (`alert`, `sun`, `heat`, `cold`, `snow`, `ice`, `layers`, `rain`, `wind`, `water`, `air`, `sparkles`) to an SVG. All drawn from scratch as inline SVG. |
 | `data.js` | `makeCity(spec)` builds the data shape; `CITIES` array (Los Angeles = real values from screenshots, plus 6 generated cities); `THEMES`; `DEFAULT_PREP`. |
 | `app.js` | Renders everything from `CITIES` with template strings, then wires up the interactions. `prepCard(c)` renders the Be Prepared card states (current-location page only); `renderPrepCard()` re-renders just that card; `esc()` HTML-escapes AI text. |
@@ -248,9 +248,9 @@ Only the current-location page (index 0) shows the card.
   - **Regenerate** (`Briefing.regenerate()`) skips the cache, makes a fresh call, and replaces the entry on success.
 - A newer run aborts the older in-flight request.
 
-**Presenter.** A toggle at the top switches between **Demo controls** and **AI history**.
-- "Show the work" shows the exact user message, including `safetyTiles`.
-- "What the AI returned" has a **Regenerate** button (disabled while a call is running) and shows "cached HH:MM" when the result came from the cache.
+**Presenter.** The tabs at the top switch between **Demo controls** and **AI history**.
+- "Input sent to the AI" (collapsed by default) shows the exact user message, including `safetyTiles`.
+- The "AI briefing" section has a **Regenerate** button (spins and is disabled while a call is running) and shows "cached HH:MM" in its meta line when the result came from the cache.
 - **AI history** (`bp.history.v1`, last 100 runs, oldest dropped):
   - Recording: every real run is recorded, both AI and fallback, auto or regenerate. Cache hits are not recorded, since nothing new ran.
   - Summary stats: AI-used %, checks-passed %, average AI latency, estimated cost.
@@ -268,7 +268,7 @@ Only the current-location page (index 0) shows the card.
   | Length limits | |
   | Tile types from presets | |
 - **Cost** uses Claude Haiku 5.5 list price $0.10 / $0.50 per MTok (`PRICE_PER_MTOK`, as of 2026-11). Verify before quoting it.
-- "What the AI returned" shows `BP.lastResult` read-only: source, reason, latency, tokens, each tile tagged *rule*, *rule · AI wording* or *AI*, and the raw model text.
+- The "AI briefing" section shows `BP.lastResult` read-only: source, reason, latency, tokens, each tile tagged *rule*, *rule · AI wording* or *AI*, and the raw model text.
 
 **Guardrail summary (cited in the PRD).**
 1. Safety tiles come from deterministic rules on **raw** forecast values. `personalFeelsLike` and `clothingWeight` never reach the rules.
@@ -367,6 +367,14 @@ Only the current-location page (index 0) shows the card.
 ## 7. Changelog
 Newest first. Format: `YYYY-MM-DD — who/where — what changed`.
 
+- 2026-11-29 — Claude Code (Mac) — Presenter: code blocks no longer make the panel scroll sideways (they scroll themselves); copy icon on every code block replaces "Copy JSON"; raw model text wraps; removed the "Checks follow the PRD rules" note.
+- 2026-11-29 — Claude Code (Mac) — Presenter panel redesign (Impeccable distill/layout pass, `presenter.js` + presenter section of `shell.css` only):
+  - Tabs replace the duplicate title.
+  - Scenarios are icon rows that expand only when selected; profile controls are labelled and use switches.
+  - Ratings are a colour-coded 2×2 grid.
+  - The AI briefing comes before the collapsed JSON input; Reset is a quiet footer button.
+  - History: stat strip, run rows with status icon / check pill / chevron, clear actions moved to the bottom, empty state.
+  - SVG icons replace the Unicode ✓ ✕ ! × glyphs. Scoped `--pr-*` tokens, focus rings, and reduced-motion support. No behaviour changes.
 - 2026-11-29 — Claude Code (Mac) — AI cache + generation history:
   - New `lib/history.js` (persistent exact-input cache, run history, per-run checks, cost) and `tests/history.test.js`.
   - `briefing.js` uses the cache, records runs, adds `Briefing.regenerate()`.
