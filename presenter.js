@@ -1,7 +1,9 @@
-// Presenter panel (desktop only). Two views, switched at the top:
-//   - Demo controls: scenario presets, user profile (BP prefs), simulated feedback (shows the
-//     comfort offset learning), screen jumps, exactly what the AI receives, what it returned
-//     (+ Regenerate), and Reset.
+// Presenter panel (desktop only). Views:
+//   - Demo controls: scenario presets, time of day (jump between key moments), comfort offset
+//     (click → calibration history), user profile (collapses once onboarded), preference feedback,
+//     what the AI received / returned (+ Regenerate), screen jumps, and Reset.
+//   - Calibration history (opened from the comfort offset): onboarding + every rating, the data
+//     point, what the model expected, and how it moved the offset (BP.explainOffset).
 //   - AI history: every real run (input, output, automatic checks, latency, tokens, cost) from
 //     lib/history.js, with Export JSON for evals. Survives reloads and "Reset demo".
 // Hidden on phone widths.
@@ -34,6 +36,12 @@ const Presenter = (() => {
     warn: PREP_ICONS.alert,
     question: S24('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.7"/><circle cx="12" cy="17" r=".9" fill="currentColor" stroke="none"/>'),
     snow: PREP_ICONS.cold, heat: PREP_ICONS.heat, ok: S24('<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.8 2.8L16 10"/>'), burn: UI_ICONS.sunscreen,
+    clock: S24('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
+    next: S24('<path d="M4.5 6.5 11 12l-6.5 5.5zM12.5 6.5 19 12l-6.5 5.5z"/>'),
+    restart: S24('<path d="M6 5.5v13M19 6.5 10.5 12l8.5 5.5z"/>'),
+    back: S24('<path d="M14.5 6 8.5 12l6 6"/>'),
+    dial: S24('<path d="M4 16a8 8 0 1 1 16 0"/><path d="M12 16l3.5-5"/><circle cx="12" cy="16" r="1" fill="currentColor" stroke="none"/>'),
+    play: S24('<path d="M8 5.5v13l10-6.5z"/>'),
     sunny: UI_ICONS.uv, sparkle: UI_ICONS.sparkle, code: S24('<path d="M8.5 7 3.5 12l5 5M15.5 7l5 5-5 5"/>'),
   };
   const ico = (k) => `<span class="pr-i" aria-hidden="true">${I[k] || ''}</span>`;
@@ -68,20 +76,39 @@ const Presenter = (() => {
         </div>
       </section>
 
-      <section class="pr-sec">
-        ${head('user', 'User profile', '<span class="pr-chip pr-offset"></span>')}
-        <div class="pr-field"><span class="pr-label pr-felt-label">Felt</span>${seg('calibration', [['too_cold', 'Too cold'], ['just_right', 'Just right'], ['too_hot', 'Too warm']], 'How it felt')}</div>
-        <div class="pr-field"><span class="pr-label">Wearing</span>${seg('clothing', [['light', 'Light'], ['medium', 'Medium'], ['heavy', 'Heavy']], 'What they were wearing')}</div>
-        <p class="pr-note pr-baseline"></p>
-        <div class="pr-switches">
-          <label class="pr-switch"><span>Sunburns easily<small class="pr-sun-lock" hidden>${ico('lock')}Locked after a burn</small></span><input type="checkbox" role="switch" data-sun /></label>
-          <label class="pr-switch"><span>Calendar access</span><input type="checkbox" role="switch" data-cal /></label>
+      <section class="pr-sec pr-time">
+        ${head('clock', 'Time of day', '<span class="pr-meta pr-time-date"></span>')}
+        <div class="pr-time-now"><b class="pr-time-big"></b><span class="pr-time-what"></span></div>
+        <div class="pr-time-btns">
+          <button class="pr-btn" data-time="start" title="Back to the start of the scenario's day">${ico('restart')}Start</button>
+          <button class="pr-btn primary" data-time="next" title="Fast-forward to the next moment where something happens">${ico('next')}<span class="pr-next-label">Next</span></button>
         </div>
-        <button class="pr-link" data-replay>${ico('refresh')}Replay onboarding</button>
+        <ol class="pr-steps"></ol>
+      </section>
+
+      <section class="pr-sec pr-comfort">
+        <button class="pr-offset-card" data-open-view="comfort" title="Open calibration history">
+          <span class="pr-offset-top">${ico('dial')}<span>Comfort offset</span><span class="pr-meta pr-offset-count"></span>${ico('chevron')}</span>
+          <b class="pr-offset-big"></b>
+          <span class="pr-baseline"></span>
+        </button>
+      </section>
+
+      <section class="pr-sec pr-profile">
+        <button class="pr-sec-head pr-collapse" data-profile-toggle aria-expanded="true">${ico('user')}<h3>User profile</h3><span class="pr-meta pr-profile-sum"></span>${ico('chevron')}</button>
+        <div class="pr-profile-body">
+          <div class="pr-field"><span class="pr-label pr-felt-label">Felt</span>${seg('calibration', [['too_cold', 'Too cold'], ['just_right', 'Just right'], ['too_hot', 'Too warm']], 'How it felt')}</div>
+          <div class="pr-field"><span class="pr-label">Wearing</span>${seg('clothing', [['light', 'Light'], ['medium', 'Medium'], ['heavy', 'Heavy']], 'What they were wearing')}</div>
+          <div class="pr-switches">
+            <label class="pr-switch"><span>Sunburns easily<small class="pr-sun-lock" hidden>${ico('lock')}Locked after a burn</small></span><input type="checkbox" role="switch" data-sun /></label>
+            <label class="pr-switch"><span>Calendar access</span><input type="checkbox" role="switch" data-cal /></label>
+          </div>
+          <button class="pr-link" data-replay>${ico('refresh')}Replay onboarding</button>
+        </div>
       </section>
 
       <section class="pr-sec">
-        ${head('chat', 'Simulate feedback', '<span class="pr-meta">after an event</span>')}
+        ${head('chat', 'Preference feedback', '<span class="pr-meta">simulated rating</span>')}
         <div class="pr-ratings">
           <button data-rating="too_cold" class="cold">${ico('snow')}Too cold</button>
           <button data-rating="just_right" class="right">${ico('ok')}Just right</button>
@@ -116,6 +143,15 @@ const Presenter = (() => {
         <button class="pr-reset">${ico('reset')}Reset demo</button>
         <span class="pr-meta">Clears profile, ratings and events. History is kept.</span>
       </footer>
+      </div>
+
+      <div class="pr-view" data-panel="comfort" hidden>
+        <div class="pr-subhead">
+          <button class="pr-link" data-open-view="controls">${ico('back')}Demo controls</button>
+          <h3>Calibration history</h3>
+        </div>
+        <section class="pr-sec"><div class="pr-hist-stats pr-cal-stats"></div><p class="pr-note pr-cal-rule"></p></section>
+        <div class="pr-hist-list pr-cal-list"></div>
       </div>
 
       <div class="pr-view" data-panel="history" hidden>
@@ -161,13 +197,28 @@ const Presenter = (() => {
     const feelsNow = CITIES[0].details.feels.value;
     const calT = s.onboarded && p.calibrationTempF != null ? p.calibrationTempF : null;
     el.querySelector('.pr-felt-label').textContent = calT != null ? `Felt at ${calT}°F` : `Felt at ${feelsNow}°F (now)`;
-    el.querySelector('.pr-baseline').textContent = s.onboarded ? baselineText(p) : 'Pick how it feels and what they’re wearing to set the baseline.';
-    const off = el.querySelector('.pr-offset');
-    off.textContent = s.onboarded ? `Offset ${fmtOffset(p.offsetF)}` : 'Not onboarded';
-    off.className = `pr-chip pr-offset ${!s.onboarded ? 'muted' : p.offsetF > 0 ? 'warm' : p.offsetF < 0 ? 'cool' : ''}`;
-    off.title = 'Comfort offset: added to feels-like for clothing advice only. Safety rules use raw values.';
+
+    // Comfort offset card (click → calibration history)
+    const big = el.querySelector('.pr-offset-big');
+    big.textContent = s.onboarded ? fmtOffset(p.offsetF) : '–';
+    big.className = `pr-offset-big ${!s.onboarded ? '' : p.offsetF > 0 ? 'warm' : p.offsetF < 0 ? 'cool' : ''}`;
+    el.querySelector('.pr-baseline').textContent = s.onboarded ? baselineText(p) : 'Not onboarded yet. Set how it feels and what they’re wearing below.';
+    el.querySelector('.pr-offset-count').textContent = s.onboarded ? plural(1 + s.feedback.length, 'data point') : '';
+
+    // User profile: open until onboarding is done, then collapsed (click to expand)
+    if (s.onboarded !== lastOnboarded) { profileOpen = !s.onboarded; lastOnboarded = s.onboarded; }
+    const prof = el.querySelector('.pr-profile');
+    prof.classList.toggle('collapsed', !profileOpen);
+    prof.querySelector('[data-profile-toggle]').setAttribute('aria-expanded', profileOpen);
+    prof.querySelector('.pr-profile-sum').textContent = s.onboarded
+      ? `${FELT_SHORT[p.calibration]} at ${p.calibrationTempF ?? '–'}°F · ${CLOTHES_SHORT[p.clothingWeight]}${p.sunSensitive ? ' · burns easily' : ''} · calendar ${s.calendarAccess ? 'on' : 'off'}`
+      : 'not onboarded';
+
     const n = s.feedback.length;
-    el.querySelector('.pr-fb').textContent = n ? `${n} rating${n > 1 ? 's' : ''} logged · last: ${s.feedback[n - 1].rating.replace('_', ' ')}` : 'No ratings yet. Each one nudges the comfort offset.';
+    el.querySelector('.pr-fb').textContent = n ? `${n} rating${n > 1 ? 's' : ''} logged · last: ${s.feedback[n - 1].rating.replace('_', ' ')}. Open the comfort offset to see what each one changed.` : 'No ratings yet. Each one is checked against the comfort model and may nudge the offset.';
+
+    renderTime();
+    renderComfort();
     const ctx = briefingContext();
     json.textContent = JSON.stringify(BP.buildUserInput(ctx, BP.evaluateRules(ctx)), null, 2); // exact user message
   }
@@ -196,6 +247,114 @@ const Presenter = (() => {
     return p.offsetF !== base ? `${why} Feedback moves it to ${fmtOffset(p.offsetF)}.` : why;
   }
 
+  const FELT_SHORT = { too_cold: 'Too cold', just_right: 'Just right', too_hot: 'Too warm' };
+  const CLOTHES_SHORT = { light: 'light', medium: 'medium', heavy: 'heavy' };
+  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  let profileOpen = true;
+  let lastOnboarded = null;
+
+  /* ---------- time of day (key moments only) ---------- */
+  const STEP_ICON = { briefing: 'sparkle', event_start: 'play', checkin: 'chat' };
+  function renderTime() {
+    const steps = dayKeysteps();
+    const now = simMin();
+    const here = steps.filter((x) => x.at === now);
+    const next = BP.nextKeystep(steps, now);
+    el.querySelector('.pr-time-date').textContent = new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+    el.querySelector('.pr-time-big').textContent = clockText();
+    el.querySelector('.pr-time-what').textContent = here.length ? here.map((x) => x.label).join(' · ') : 'Between key moments';
+    const nextBtn = el.querySelector('[data-time="next"]');
+    nextBtn.disabled = !next;
+    nextBtn.querySelector('.pr-next-label').textContent = next ? `Next · ${BP.fmtMinutes(next.at)}` : 'End of day';
+    nextBtn.title = next ? `Fast-forward to ${BP.fmtMinutes(next.at)}: ${next.label}` : 'No more key moments today';
+    el.querySelector('[data-time="start"]').disabled = now === dayStartMin();
+    el.querySelector('.pr-steps').innerHTML = steps.map((x) => {
+      const state = x.at < now ? 'past' : x.at === now ? 'current' : 'future';
+      return `<li><button class="${state}" data-step="${x.at}" title="Jump to ${BP.fmtMinutes(x.at)}">
+        <span class="pr-step-time">${BP.fmtMinutes(x.at)}</span>${ico(STEP_ICON[x.kind])}<span class="pr-step-label">${esc(x.label)}</span></button></li>`;
+    }).join('') + (s0().calendarAccess ? '' : '<li class="pr-step-note">Calendar access is off, so only the morning briefing happens.</li>');
+  }
+  const s0 = () => State.get();
+
+  /* ---------- calibration history ---------- */
+  const RATING = {
+    too_cold: ['Too cold', 'snow', 'cool'], just_right: ['Just right', 'ok', 'neutral'],
+    too_hot: ['Too hot', 'heat', 'warm'], got_burned: ['Got burned', 'burn', 'burn'],
+  };
+  function eventTitle(id) {
+    if (!id) return null;
+    const ev = BP.getEvents().find((e) => e.id === id);
+    if (ev) return ev.title;
+    for (const sc of SCENARIOS) sc.events.forEach((e, i) => { if (`${sc.id}-${i}` === id) id = e.title; });
+    return id;
+  }
+  function renderComfort() {
+    if (view !== 'comfort') return;
+    const st = State.get();
+    const p = st.prefs;
+    const x = BP.explainOffset(p, st.feedback);
+    const counted = x.entries.filter((e) => e.inWindow && e.step !== 0).length;
+    el.querySelector('.pr-cal-stats').innerHTML = `
+      <div><b class="${x.total > 0 ? 'warmv' : x.total < 0 ? 'coolv' : ''}">${st.onboarded ? fmtOffset(x.total) : '–'}</b><span>Offset now</span></div>
+      <div><b>${st.onboarded ? fmtOffset(x.base) : '–'}</b><span>Baseline</span></div>
+      <div title="Feedback total (capped at ±${BP.FEEDBACK_CLAMP_F}°F)"><b>${fmtOffset(x.adjustment)}</b><span>Feedback</span></div>
+      <div><b>${counted}/${x.entries.length}</b><span>Ratings that moved it</span></div>`;
+    el.querySelector('.pr-cal-rule').textContent = `Offset = baseline + feedback, recomputed from scratch each time. Feedback counts only the last ${BP.FEEDBACK_WINDOW} ratings, ±1.5°F each when a rating disagrees with what we predicted, capped at ±${BP.FEEDBACK_CLAMP_F}°F; total capped at ±${BP.OFFSET_CLAMP_F}°F. Safety rules never use it.`;
+
+    const items = x.entries.slice().reverse().map((e) => {
+      const f = e.entry;
+      const [label, icon, tone] = RATING[f.rating] || [f.rating, 'chat', 'neutral'];
+      const clothes = f.clothingWeight || p.clothingWeight;
+      const data = [
+        f.feelsLikeF != null ? `${f.feelsLikeF}°F feels-like` : 'no temperature recorded',
+        CLOTHES[clothes] || clothes,
+        f.uv != null ? `UV ${f.uv}` : null,
+      ].filter(Boolean).join(' · ');
+      const felt = f.feelsLikeF != null ? f.feelsLikeF + x.base : null;
+      let why, pill;
+      if (e.effect === 'sun') { why = 'Turned on sun sensitivity: sunscreen reminders start at UV 2 instead of 3. A burn doesn’t change the comfort offset.'; pill = ['sun', 'Sun ✓']; }
+      else if (e.effect === 'expired') { why = `Older than the last ${BP.FEEDBACK_WINDOW} ratings, so it no longer counts.`; pill = ['muted', 'Expired']; }
+      else if (e.predicted == null) { why = `No temperature with this rating, so it counts as a fixed ${fmtOffset(e.step)}.`; pill = [e.step > 0 ? 'warm' : e.step < 0 ? 'cool' : 'muted', fmtOffset(e.step)]; }
+      else if (e.effect === 'expected') { why = `With the ${fmtOffset(x.base)} baseline, ${f.feelsLikeF}°F feels like ${felt}°F to them. In ${CLOTHES[clothes]} we already predicted “${FELT[e.predicted]}”, so no change.`; pill = ['muted', '±0'];}
+      else { why = `With the ${fmtOffset(x.base)} baseline, ${f.feelsLikeF}°F feels like ${felt}°F to them. In ${CLOTHES[clothes]} we predicted “${FELT[e.predicted]}”, but they said “${label.toLowerCase()}”, so ${e.step > 0 ? 'they run warmer' : 'they run cooler'} than we thought.`; pill = [e.step > 0 ? 'warm' : 'cool', fmtOffset(e.step)]; }
+      const src = f.eventId ? `Check-in · ${esc(eventTitle(f.eventId))}` : 'Panel rating';
+      return `<div class="pr-cal-item">
+        <span class="pr-run-ico ${tone}">${I[icon]}</span>
+        <span class="pr-run-main">
+          <span class="pr-run-top"><b>${label}</b><i class="pr-tag">${src}</i><span class="pr-run-time">${f.at ? esc(fmtTime(f.at)) : ''}</span></span>
+          <span class="pr-cal-data">${esc(data)}</span>
+          <span class="pr-cal-why">${esc(why)}</span>
+          <span class="pr-cal-impact"><span class="pr-pill ${pill[0]}">${esc(pill[1])}</span><span>Offset after: <b>${fmtOffset(e.offsetAfter)}</b></span></span>
+        </span>
+      </div>`;
+    });
+
+    if (st.onboarded) {
+      const o = x.onboarding;
+      let why, data;
+      if (x.baseSource === 'clothing_model') {
+        data = `Felt ${FELT[o.calibration]} at ${o.calibrationTempF}°F · ${CLOTHES[o.clothingWeight]}`;
+        why = o.typical === o.calibration
+          ? `Most people in ${CLOTHES[o.clothingWeight]} would also feel ${FELT[o.typical]} at ${o.calibrationTempF}°F, so the answer tells us nothing new.`
+          : `Most people in ${CLOTHES[o.clothingWeight]} would feel ${FELT[o.typical]} at ${o.calibrationTempF}°F. The smallest shift that explains “${FELT[o.calibration]}” is ${fmtOffset(o.rawShift)}${Math.abs(o.rawShift) > BP.OFFSET_CLAMP_F ? `, capped at ±${BP.OFFSET_CLAMP_F}°F` : ''}.`;
+      } else {
+        data = `Felt ${FELT[o.calibration]} · ${CLOTHES[o.clothingWeight]} · no temperature recorded`;
+        why = 'No onboarding temperature was saved, so this uses the fixed ±4°F rule.';
+      }
+      items.push(`<div class="pr-cal-item onboarding">
+        <span class="pr-run-ico neutral">${I.user}</span>
+        <span class="pr-run-main">
+          <span class="pr-run-top"><b>Onboarding</b><i class="pr-tag">Baseline</i><span class="pr-run-time">${p.onboardedAt ? esc(fmtTime(p.onboardedAt)) : ''}</span></span>
+          <span class="pr-cal-data">${esc(data)}</span>
+          <span class="pr-cal-why">${esc(why)}</span>
+          <span class="pr-cal-impact"><span class="pr-pill ${x.base > 0 ? 'warm' : x.base < 0 ? 'cool' : 'muted'}">${fmtOffset(x.base)}</span><span>Baseline</span></span>
+        </span>
+      </div>`);
+    }
+    el.querySelector('.pr-cal-list').innerHTML = items.length ? items.join('')
+      : `<div class="pr-empty">${ico('dial')}<b>No calibration yet</b><span>Finish onboarding (or set Felt / Wearing in User profile) to create the baseline.</span></div>`;
+  }
+
   // Editing "Felt" / "Wearing" re-takes the onboarding reading at the current feels-like,
   // exactly like the onboarding sheet does. It also counts as onboarded (so the sheet doesn't pop mid-demo).
   const markOnboarded = () => (State.get().onboarded ? {} : { onboardedAt: new Date().toISOString() });
@@ -220,6 +379,11 @@ const Presenter = (() => {
     else if (t.hasAttribute('data-sun')) State.setPrefs({ sunSensitive: t.checked });
     else if (t.hasAttribute('data-cal')) State.setCalendarAccess(t.checked);
     else if (d.rating) State.addFeedback({ rating: d.rating });
+    else if (d.time === 'start') setClock(dayStartMin());
+    else if (d.time === 'next') { const n = BP.nextKeystep(dayKeysteps(), simMin()); if (n) setClock(n.at); }
+    else if (d.step !== undefined) setClock(+d.step);
+    else if (d.openView) setView(d.openView);
+    else if (t.hasAttribute('data-profile-toggle')) { profileOpen = !profileOpen; render(); }
     else if (t.hasAttribute('data-replay')) { State.setPrefs({ onboardedAt: null }); Shell.go('home'); setTimeout(() => Shell.go('weather'), 50); }
     else if (d.go) Shell.go(d.go);
     else if (t.hasAttribute('data-copy')) copyCode(t);
@@ -236,7 +400,7 @@ const Presenter = (() => {
   /* ---------- view switch ---------- */
   let view = 'controls';
   function setView(v) {
-    view = v === 'history' ? 'history' : 'controls';
+    view = ['history', 'comfort'].includes(v) ? v : 'controls';
     el.querySelectorAll('[data-view]').forEach((b) => {
       b.classList.toggle('on', b.dataset.view === view);
       b.setAttribute('aria-selected', b.dataset.view === view);
@@ -244,6 +408,7 @@ const Presenter = (() => {
     el.querySelectorAll('.pr-view').forEach((p) => { p.hidden = p.dataset.panel !== view; });
     el.querySelector('.pr-body').scrollTop = 0;
     if (view === 'history') renderHistory();
+    if (view === 'comfort') renderComfort();
   }
 
   // Read-only view of BP.lastResult (set by briefing.js after every run).
@@ -299,8 +464,6 @@ const Presenter = (() => {
   /* ---------- AI generation history ---------- */
   const STATUS = { pass: 'check', fail: 'x', warn: 'warn', 'n/a': 'minus' };
   const histList = el.querySelector('.pr-hist-list');
-  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-
   function updateBadge() {
     const n = BP.getHistory().length;
     const b = el.querySelector('.pr-badge');

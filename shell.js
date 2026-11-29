@@ -40,7 +40,7 @@ const Shell = (() => {
         <div class="lock-date">${today}</div>
         <div class="lock-time">${clockText()}</div>
       </div>
-      <div class="lock-notifs">
+      ${typeof Activity !== 'undefined' ? Activity.lockStackHTML() : `<div class="lock-notifs">
         <button class="notif" data-open="weather">
           ${APP_ICONS.weather}
           <span class="notif-body">
@@ -49,7 +49,7 @@ const Shell = (() => {
             <span class="notif-text">${esc((prep.needsClarification && prep.needsClarification.question) || prep.headline || 'Your plan-aware briefing for today is ready.')}</span>
           </span>
         </button>
-      </div>
+      </div>`}
       <div class="lock-hint">Swipe up or click to open</div>`;
   }
 
@@ -57,7 +57,8 @@ const Shell = (() => {
   let drag = null;
   lock.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
-    drag = { y: e.clientY, dy: 0, onNotif: !!e.target.closest('.notif') };
+    if (e.target.closest('.la button')) return;            // Live Activity buttons (rate / dismiss) aren't an unlock
+    drag = { y: e.clientY, dy: 0, onNotif: !!e.target.closest('.notif, .la') };
     lock.classList.add('dragging');
   });
   addEventListener('pointermove', (e) => {
@@ -178,6 +179,7 @@ const Shell = (() => {
   document.addEventListener('screenchange', (e) => {
     if (e.detail.name === 'weather' && !State.get().onboarded) setTimeout(() => showOnboarding(1), 350);
     if (e.detail.name === 'lock') renderLock();
+    if (e.detail.name === 'home') renderHome();             // Calendar icon always shows today's real date
   });
 
   State.subscribe((what) => {

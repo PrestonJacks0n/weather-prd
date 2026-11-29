@@ -1,6 +1,8 @@
 // Demo state for the UI. Thin layer over the Be Prepared data layer (lib/storage.js → BP):
 //   • prefs, feedback and calendar events are stored ONLY through BP (bp.prefs.v1 / bp.feedback.v1 / bp.events.v1)
-//   • this file adds the demo-only bits BP doesn't own: current scenario + calendar permission (bp.demo.v1)
+//   • this file adds the demo-only bits BP doesn't own (bp.demo.v1): current scenario, calendar permission,
+//     the simulated clock (clockMin, minutes since midnight; null = the scenario's start time) and
+//     dismissed lock-screen items. The clock only moves the time of day; dates are always the real today.
 //   • State.subscribe() lets the shell, calendar and presenter re-render after any change
 // No backend and no accounts: everything lives in this browser. "Reset demo" clears it all.
 
@@ -20,10 +22,11 @@ const State = (() => {
   // First run in this browser: seed the default scenario's events.
   let demo = readDemo();
   if (!demo) {
-    demo = { scenarioId: SCENARIOS[0].id, calendarAccess: null };
+    demo = { scenarioId: SCENARIOS[0].id, calendarAccess: null, clockMin: null, dismissed: [] };
     writeDemo(demo);
     seedEvents(SCENARIOS[0]);
   }
+  demo = { clockMin: null, dismissed: [], ...demo }; // older saved demo state
 
   const subs = new Set();
   const emit = (what) => subs.forEach((fn) => fn(what));
@@ -35,6 +38,8 @@ const State = (() => {
       return {
         scenarioId: demo.scenarioId,
         calendarAccess: demo.calendarAccess,       // null = never asked, true/false = answered
+        clockMin: demo.clockMin,                   // null = scenario start time
+        dismissed: demo.dismissed || [],
         prefs,
         onboarded: prefs.onboardedAt !== null,
         events: BP.getEvents(),
@@ -43,7 +48,9 @@ const State = (() => {
     },
     subscribe(fn) { subs.add(fn); return () => subs.delete(fn); },
 
-    setDemo(patch) { demo = { ...demo, ...patch }; writeDemo(demo); emit({ demo: patch }); },
+    setDemo(patch, { silent = false } = {}) { demo = { ...demo, ...patch }; writeDemo(demo); if (!silent) emit({ demo: patch }); },
+    notify(what) { emit(what); },
+    dismiss(id) { if (!demo.dismissed.includes(id)) this.setDemo({ dismissed: [...demo.dismissed, id] }); },
     setCalendarAccess(v) { this.setDemo({ calendarAccess: !!v }); },
 
     /** answers: { clothingWeight, calibration, sunSensitive }. Calibrated against the current feels-like. */
@@ -62,7 +69,7 @@ const State = (() => {
 
     reset() {
       BP.resetAll();
-      demo = { scenarioId: SCENARIOS[0].id, calendarAccess: null };
+      demo = { scenarioId: SCENARIOS[0].id, calendarAccess: null, clockMin: null, dismissed: [] };
       writeDemo(demo);
       seedEvents(SCENARIOS[0]);
       applyScenarioCity();
@@ -72,22 +79,79 @@ const State = (() => {
   };
 })();
 
-// Put the scenario's forecast in CITIES[0] (the "current location" page).
-function applyScenarioCity() {
+// The scenario's forecast as generated at its start time (never time-shifted).
+function scenarioBaseCity() {
   const sc = scenarioById(State.get().scenarioId);
-  if (!sc.city) { CITIES[0] = BASE_CITY0; return; }
-  CITIES[0] = scenarioCityCache[sc.id] || (scenarioCityCache[sc.id] = makeCity(sc.city));
+  if (!sc.city) return BASE_CITY0;
+  return scenarioCityCache[sc.id] || (scenarioCityCache[sc.id] = makeCity(sc.city));
+}
+const dayStartMin = () => { const b = scenarioBaseCity(); return b.nowHour * 60 + b.nowMinute; };
+const simMin = () => { const m = State.get().clockMin; return m == null ? dayStartMin() : m; };
+
+// Put the scenario's forecast, shifted to the simulated time, in CITIES[0] (the "current location" page).
+function applyScenarioCity() {
+  const prev = CITIES[0];
+  const next = BP.shiftCity(scenarioBaseCity(), simMin());
+  if (prev && prev.prep && prev.name === next.name) next.prep = prev.prep; // keep the card while it re-runs
+  CITIES[0] = next;
 }
 applyScenarioCity(); // runs before app.js renders
 
-// Switch scenario: new forecast + that scenario's calendar events. Prefs and feedback are kept.
+// Switch scenario: new forecast + that scenario's calendar events, clock back to its start.
+// Prefs and feedback are kept.
 function loadScenario(id) {
   const sc = scenarioById(id);
   seedEvents(sc);
-  State.setDemo({ scenarioId: sc.id }); // emits after the events are in place…
-  applyScenarioCity();                  // …but CITIES[0] must update before anyone re-renders,
+  State.setDemo({ scenarioId: sc.id, clockMin: null, dismissed: [] }, { silent: true });
+  applyScenarioCity();                  // CITIES[0] must update before anyone re-renders
   if (typeof renderWeather === 'function') renderWeather();
-  State.setDemo({});                    // so emit once more now that the forecast is swapped
+  State.notify({ demo: { scenarioId: sc.id }, clock: true });
+}
+
+// Move the simulated clock (same day). Emits { clock: { from, to } } so the phone can show
+// banners for the key moments that just happened.
+function setClock(min) {
+  const from = simMin();
+  State.setDemo({ clockMin: min }, { silent: true });
+  applyScenarioCity();
+  if (typeof renderWeather === 'function') renderWeather();
+  State.notify({ clock: { from, to: simMin() } });
+}
+
+/** Key moments of the simulated day for the current scenario, calendar and events (lib/timeline.js). */
+function dayKeysteps() {
+  const s = State.get();
+  return BP.computeKeysteps({ startMin: dayStartMin(), events: s.events, calendarAccess: !!s.calendarAccess });
+}
+
+/** Forecast summary over an event's FULL start→end window (also for events already over). */
+function eventWindowFull(ev) {
+  const base = scenarioBaseCity();
+  const d = base.details;
+  const start = toMin(ev.start), end = toMin(ev.end);
+  const hours = base.hourly
+    .filter((x) => x.hour * 60 + 59 >= start && x.hour * 60 < end)
+    .map((x) => ({ temp: x.temp, chanceOfRain: x.pop, gust: x.gust }));
+  return BP.summarizeWindow({
+    hours,
+    daily: { temp: base.temp, hi: base.hi, lo: base.lo, feelsLike: d.feels.value, uv: d.uv.value, humidity: d.humidity.value, gusts: d.wind.gusts, chanceOfRain: base.daily[0].pop, aqi: d.aqi && d.aqi.value },
+    daylight: start < toMin(d.sun.sunset) && end > toMin(d.sun.sunrise),
+    offsetF: 0,
+  });
+}
+
+/** Record a post-event check-in, measured against the conditions DURING that event. */
+function rateEvent(eventId, rating) {
+  const ev = BP.getEvents().find((e) => e.id === eventId);
+  if (!ev) return null;
+  const w = eventWindowFull(ev);
+  const mid = w.maxFeelsLike != null && w.minFeelsLike != null ? Math.round((w.maxFeelsLike + w.minFeelsLike) / 2) : null;
+  return State.addFeedback({
+    eventId, rating,
+    ...(mid != null ? { feelsLikeF: mid } : {}),
+    ...(w.maxUV != null ? { uv: w.maxUV } : {}),
+    ...(w.minHumidity != null ? { humidity: w.minHumidity } : {}),
+  });
 }
 
 /* ---------- helpers shared by shell / calendar / AI layer ---------- */

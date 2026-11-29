@@ -27,7 +27,7 @@ const Briefing = (() => {
   function show(prep) {
     CITIES[0].prep = prep;
     renderPrepCard();
-    if (window.Shell && Shell.refreshLock) Shell.refreshLock();
+    if (typeof Shell !== 'undefined' && Shell.refreshLock) Shell.refreshLock();
   }
 
   function apply(result, key, meta = {}) {

@@ -47,7 +47,7 @@ open index.html          # macOS; or open the file in any browser
 
 ## 3. Architecture
 
-Plain HTML/CSS/JS, no framework. Scripts load in this order: `icons.js` → `data.js` → `config.js` → `lib/presets.js` → `lib/comfort.js` → `lib/storage.js` → `lib/rules.js` → `lib/suggest.js` → `lib/history.js` → `scenarios.js` → `state.js` → `app.js` → `shell.js` → `calendar.js` → `presenter.js` → `briefing.js`. They are classic scripts sharing globals, not ES modules.
+Plain HTML/CSS/JS, no framework. Scripts load in this order: `icons.js` → `data.js` → `config.js` → `lib/presets.js` → `lib/comfort.js` → `lib/storage.js` → `lib/rules.js` → `lib/suggest.js` → `lib/history.js` → `lib/timeline.js` → `scenarios.js` → `state.js` → `app.js` → `shell.js` → `calendar.js` → `presenter.js` → `briefing.js` → `activity.js`. They are classic scripts sharing globals, not ES modules.
 
 The demo is a whole phone: **lock screen → home screen → Weather or Calendar app**. Each is a `<section class="screen" data-screen="…">` inside `.device`; `Shell.go(name)` shows one. On desktop a **presenter panel** sits beside the phone.
 
@@ -57,10 +57,23 @@ The demo is a whole phone: **lock screen → home screen → Weather or Calendar
 | `styles.css` | Weather UI styling. Uses `@property`-registered CSS vars (`--sky-top/mid/bot`, `--card`, `--wisp`, `--sun`) so the theme cross-fades between cities. |
 | `shell.css` | Lock/home screens, app open/close transitions, bottom sheets, Calendar app, presenter panel, and the frame-centering fix. Presenter styles use scoped tokens (`--pr-*` on `.presenter`): one accent (blue = selection/AI), amber = rules/warnings, green = pass, red = fail/destructive. Presenter class names are all `pr-` prefixed, because generic names like `.sky` and `.danger` already exist globally. |
 | `scenarios.js` | `SCENARIOS`: demo presets. Each = a `makeCity()` spec for the current-location page (or `null` = default LA) + that day's calendar events. These fixed forecasts are "the feed" for the demo. |
-| `state.js` | UI glue over `BP`. `State.get()` → `{scenarioId, calendarAccess, prefs, onboarded, events, feedback}` (prefs/events/feedback read from `BP`). Mutators (`saveOnboarding`, `setPrefs`, `addFeedback`, `addEvent`, `removeEvent`, `setCalendarAccess`, `reset`) call `BP` then notify `State.subscribe()` listeners. Only demo-only bits (`scenarioId`, `calendarAccess`) are stored by this file, in `bp.demo.v1`. `loadScenario(id)` swaps `CITIES[0]`, seeds that scenario's events, re-renders. **`briefingContext()` = the exact object to send to the LLM** (profile, today's conditions, alerts, each event with its hourly forecast slice). Helpers: `toMin`, `pad2`, `nowMin`, `clockText`, `sortedEvents`. |
+| `state.js` | UI glue over `BP`. `State.get()` → `{scenarioId, calendarAccess, clockMin, dismissed, prefs, onboarded, events, feedback}` (prefs/events/feedback read from `BP`). Mutators (`saveOnboarding`, `setPrefs`, `addFeedback`, `addEvent`, `removeEvent`, `setCalendarAccess`, `dismiss`, `reset`) call `BP` then notify `State.subscribe()` listeners. Demo-only bits (`scenarioId`, `calendarAccess`, `clockMin`, `dismissed`) live in `bp.demo.v1`. **Clock:** `simMin()`, `dayStartMin()`, `setClock(min)` (emits `{clock:{from,to}}`), `dayKeysteps()`; `CITIES[0] = BP.shiftCity(scenarioBaseCity(), simMin())`. `eventWindowFull(ev)` and `rateEvent(eventId, rating)` (feedback measured against the conditions *during* the event). `loadScenario(id)` resets the clock. **`briefingContext()` = the exact object sent to the LLM.** |
 | `shell.js` | `Shell.go(name)`; lock screen (time, date, Be Prepared notification; drag up or click to unlock; tap notification → Weather); home screen icons; home indicator and Esc → home; status-bar clock; first-run onboarding sheet in Weather: 4 one-tap steps → `BP.saveOnboarding({calibration, clothingWeight, sunSensitive})` (calibrated against current feels-like), then calendar permission. Fires a `screenchange` event on `document`. |
 | `calendar.js` | Calendar app: day timeline for today from `BP` events, now-line, add/edit/delete sheet with Indoor / Outdoor / Not sure. |
-| `presenter.js` | Desktop-only panel. The view tabs (Demo controls / AI history, with a run-count badge) are the header. **Demo controls**, top to bottom: Scenario (icon rows; only the selected one shows its description), User profile (labelled Temperature/Clothing segments, switches, comfort-offset chip, replay onboarding), Simulate feedback (2×2 colour-coded ratings), AI briefing (source chip, **Regenerate**, headline + tiles tagged Rule / Rule · AI wording / AI, meta line, collapsible "Input sent to the AI" and "Raw model text"), Jump to, and a quiet Reset demo footer. **AI history:** stat strip (AI used, checks, latency, cost), Export JSON, expandable runs (checks, output, raw text, exact input), with Clear cache / Clear history at the bottom. Every code block (`code()` helper) scrolls inside itself, never the panel, and has a copy-to-clipboard icon; raw model text wraps. Panel-only SVG icons live in `I` inside `presenter.js` (built with `S24` from `icons.js`). Open by default at ≥1100px wide, collapsible; hidden ≤520px. |
+| `presenter.js` | Desktop-only panel. Tabs: Demo controls / AI history (run-count badge). **Demo controls**, top to bottom:
+  - Scenario.
+  - **Time of day:** current simulated time + today's real date, Start / **Next** (fast-forward to the next key moment), and the list of key moments (click to jump).
+  - **Comfort offset** card (big number + plain-English baseline). **Click → Calibration history**.
+  - **User profile:** expanded until onboarding is done, then **collapsed** to a one-line summary; click to expand. Felt / Wearing / Sunburns / Calendar access / Replay onboarding.
+  - **Preference feedback:** simulated ratings.
+  - AI briefing + Regenerate + input/raw text.
+  - Jump to.
+  - Reset demo.
+  **Calibration history** view (back button to Demo controls):
+  - stats: offset now, baseline, feedback, ratings that moved it;
+  - every data point, newest first, with the data (feels-like, clothing, UV), what the model predicted, and the step plus the offset after it;
+  - the onboarding baseline at the bottom (raw shift, cap).
+  **AI history** view: unchanged. Open by default at ≥1100px wide; hidden ≤520px. |
 | `icons.js` | `WEATHER_ICONS` (cloud, sun, partly, moon, moon-cloud, rain), `UI_ICONS` (UI and section-label glyphs, plus `layers`, `umbrella`, `sunscreen`, `sparkle`), and `PREP_ICONS`, which maps every preset `icon` key (`alert`, `sun`, `heat`, `cold`, `snow`, `ice`, `layers`, `rain`, `wind`, `water`, `air`, `sparkles`) to an SVG. All drawn from scratch as inline SVG. |
 | `data.js` | `makeCity(spec)` builds the data shape; `CITIES` array (Los Angeles = real values from screenshots, plus 6 generated cities); `THEMES`; `DEFAULT_PREP`. |
 | `app.js` | Renders everything from `CITIES` with template strings, then wires up the interactions. `prepCard(c)` renders the Be Prepared card states (current-location page only); `renderPrepCard()` re-renders just that card; `esc()` HTML-escapes AI text. |
@@ -75,6 +88,9 @@ The demo is a whole phone: **lock screen → home screen → Weather or Calendar
 | `tests/pipeline.test.js` | 28 tests: rule thresholds and guardrail, event windows, number check, validation, merge, fallback with mocked fetch. |
 | `lib/history.js` | **Persistent AI cache + generation history** (localStorage, never throws): `cacheKey/cacheGet/cacheSet/clearCache`, `recordRun/getHistory/clearHistory`, `evaluateRun()` (per-run checks), `estimateCostUSD()`. |
 | `tests/history.test.js` | 12 tests: exact-match cache, prompt-version invalidation, LRU bound, quota handling, corrupt storage, history bound, per-run checks, cost. |
+| `lib/timeline.js` | **Simulated day** (pure): `computeKeysteps` (key moments), `nextKeystep`, `firedBetween`, `phoneStateAt` (Live Activity + check-ins at a time), `agoText`, `shiftCity` (forecast as seen at a later hour). |
+| `activity.js` | Phone UI for key moments: lock-screen Live Activity / check-in / thank-you cards + notification stack (`Activity.lockStackHTML()`), in-app banner, Dynamic Island live status. Ratings → `rateEvent()`. |
+| `tests/timeline.test.js` | 13 tests: keysteps, next/fired, phone state (live, check-ins, answered, dismissed), `agoText`, `shiftCity`, `explainOffset`. |
 | `config.js` | `window.BP_CONFIG = { suggestUrl }`: the Worker's public URL (`https://be-prepared-suggest.alessioyu.workers.dev/suggest`). Loaded in `index.html`. |
 | `worker/` | Cloudflare Worker `be-prepared-suggest`: a locked-down proxy to the Anthropic API. Its own `package.json` (ESM), `wrangler.jsonc`, `src/`, `test/`. See "Suggest Worker" below. |
 | `docs/VERCEL.md` | Vercel hosting: current state, switching a local folder to the new repo, linking the site to the Worker, visibility, costs. |
@@ -130,7 +146,7 @@ section.page
   - Total clamped to ±10, rounded to 1 decimal, and recomputed from scratch on every prefs/feedback write.
   - **Clothing in feedback:** entries have an optional `clothingWeight` (what they wore). `State.addFeedback` fills in the current prefs value.
   - **Onboarding step 2** asks "What are you wearing right now?", because it's the clothing for the calibration reading. It still serves as the usual clothing for the AI's wording.
-  - **Presenter "User profile":** "Felt at X°F: Too cold / Just right / Too warm" and "Wearing: Light / Medium / Heavy". Editing either re-takes the reading at the current scenario's feels-like, as onboarding does. A one-line explanation shows the resulting base and any feedback adjustment.
+  - **Presenter:** the **Comfort offset** card (top of Demo controls) shows the number and a one-line explanation. Clicking it opens **Calibration history** (`BP.explainOffset`, the same functions as `computeOffset`, so it can't drift). "Felt at X°F" / "Wearing" live in the collapsible **User profile**; editing either re-takes the reading at the current scenario's feels-like.
 - **Feedback is append-only.** `addFeedback()` is the only writer; there is deliberately no `setFeedback`.
 - **Prefs before onboarding:** `getPrefs().onboardedAt === null` means "not onboarded yet".
 - **Safety guardrail (cited in the PRD):** personalization can only make safety advice *more* cautious.
@@ -303,8 +319,27 @@ Only the current-location page (index 0) shows the card.
 - **Mode switch** (Conditions / Precipitation / Wind): `.seg` buttons. Re-renders `.hourly` and the daily card via `hourlyHTML()` and `dailyHTML()`. State is kept per city in `modeByCity`.
 - **Frame fit:** `fit()` sets `--s` to scale the 440×956 stage (minus 372px when the presenter panel is open). `shell.css` adds negative margins so the scaled stage is truly centered.
 - **Re-render:** `renderWeather()` rebuilds all city pages from `CITIES` (resets scroll). Call it after changing `CITIES`. For Be Prepared updates use `renderPrepCard()`, which keeps scroll position.
-- **Screens:** lock → (drag up / click) → home → (tap icon, zooms from icon) → app. Home indicator or Esc → home. Esc on home → lock. Weather shows onboarding the first time it opens if `!State.get().onboarded` (`BP.getPrefs().onboardedAt === null`).
-- **Demo state:** survives refresh (localStorage) but the phone always starts on the lock screen. "Reset demo" clears it.
+- **Screens:** lock → (drag up / click) → home → (tap icon, zooms from icon) → app. Home indicator or Esc → home. Esc on home → lock. Weather shows onboarding the first time it opens if `!State.get().onboarded`. The home screen re-renders on each visit, so the Calendar icon shows today's real date.
+- **Simulated clock (key moments only).** The clock never runs on its own and never takes arbitrary times. It jumps between keysteps from `BP.computeKeysteps`:
+
+  | Keystep | When | What appears |
+  |---|---|---|
+  | `briefing` | Scenario start time | Morning briefing notification |
+  | `event_start` | An **outdoor or not-sure** event begins (not if already running at the start) | Live Activity |
+  | `checkin` | That event ends | Feedback check-in |
+
+  - Indoor events and calendar access off: no event moments. At the same minute, a check-in sorts before the next start.
+  - **Only the time of day moves.** Every date shown (lock screen, Calendar, the panel, the 10-day list) is the real today.
+  - Moving the clock re-shifts `CITIES[0]` via `BP.shiftCity`: the hourly strip starts at the current hour ("Now"), and temp/condition come from that hour. Feels-like keeps today's gap, wind follows the hour, and UV is 0 after sunset. At the start time it's an unchanged copy, so cached AI inputs still match.
+  - The briefing re-runs, which is one AI call per new moment; revisits hit the cache.
+- **Live Activity / check-in** (`activity.js`, state from `BP.phoneStateAt`):
+  - **During** an outdoor/not-sure event: a lock-screen card with the title, time, location, a progress bar, and chips from the **safety rules run on that event's window** (e.g. "UV 10", "Feels like 100°F"). The Dynamic Island widens to "ends 15:00".
+  - **After** it ends: the card becomes "How was {event}?" with Too cold / Just right / Too hot / Got burned, and the Island shows "How was it?".
+  - A rating calls `rateEvent()`, which records feedback with `eventId`, the **midpoint feels-like during the event**, max UV, min humidity, and clothing. The card then turns into a thank-you explaining what it did to the offset (moved it / matched expectations / sunscreen at UV 2).
+  - Cards can be dismissed (`State.dismiss('checkin:<id>')`).
+  - If the clock hits a key moment while you're **inside an app**, the same card slides down as a **banner** (6 s, or 12 s for check-ins). Banners close when the lock screen opens.
+  - Lock-screen buttons don't trigger unlock (`shell.js` ignores pointerdown on `.la button`).
+- **Demo state:** survives refresh (localStorage), including the simulated time, but the phone always starts on the lock screen. Switching scenario resets the clock to that scenario's start and clears dismissed cards. "Reset demo" clears it all.
 
 ### Key layout numbers (in points, matched to the screenshots)
 - Content starts at `padding-top: 384px`; side margins 20px; card radius 22px; gap 12px.
@@ -345,7 +380,6 @@ Only the current-location page (index 0) shows the card.
 - [ ] Consider structured outputs (`output_config.format` with a JSON schema) in the Worker to remove `invalid_json` failures entirely; check Haiku 5.5 support first.
 - [ ] Optional: rate limiting on the Worker (the Origin check alone doesn't stop scripts).
 - [ ] Show `alerts` in the Weather UI (the real app shows a severe-weather card at the top).
-- [ ] Real post-event check-in in the phone UI (notification after an event ends → `State.addFeedback`). The presenter panel can already simulate ratings.
 - [ ] Eval script: golden cases run against the proxy → pass rate, latency, cost. Can read the presenter's **Export JSON** (`runs[].input` / `result` / `checks`).
 - [ ] Optionally make Be Prepared more compact so Conditions stays visible on first load.
 - [ ] Map and Locations-list buttons are not implemented.
@@ -382,11 +416,22 @@ Only the current-location page (index 0) shows the card.
 | 2026-11-29 | AI cache persists in localStorage, keyed by prompt version + exact input | Reloads mid-demo are instant and free; a prompt change can't serve stale answers. Only AI successes are cached, so fallbacks retry. |
 | 2026-11-29 | History records real runs only (not cache hits) and survives Reset demo | Each row is one billed call (or a fallback), so stats like latency and cost stay honest. History is eval data, not demo state. |
 | 2026-11-29 | Comfort offset is clothing-aware: smallest shift that explains the answer vs a typical person in the same clothing at the same feels-like | The fixed ±4 gave +4 to anyone who said "too warm", including people who were overdressed or out on a 95°F day. Clothing was only a label for the AI. The new model only learns from surprising answers. |
+| 2026-11-29 | Time control jumps between key moments (briefing, event start, check-in) instead of a running or free clock | A demo needs the moments where something happens; a real clock would drift from the scenario's fixed forecast. |
+| 2026-11-29 | Post-event check-in is a Live Activity (lock screen + Dynamic Island) that turns into the rating prompt, plus an in-app banner | Matches iOS patterns; rating right after the event gives feedback measured against the conditions *during* it. |
+| 2026-11-29 | Simulated time never changes the date | Requested: dates always show the real today. |
+| 2026-11-29 | Comfort offset is its own top block with Calibration history; User profile collapses after onboarding | Feedback changes the offset, so the offset (and why) is the important readout; profile answers are set-once. |
 | 2026-11-29 | Preston's repo is the source of truth; Ale's repo is a mirror (push to both, fetch from Preston's) | Preston's Vercel project deploys from his repo; Ale keeps a copy (and GitHub Pages) on his own account. |
 
 ## 7. Changelog
 Newest first. Format: `YYYY-MM-DD — who/where — what changed`.
 
+- 2026-11-29 — Claude Code (Mac) — Key moments, Live Activity, calibration history:
+  - New `lib/timeline.js` (keysteps, phone state, `shiftCity`), `activity.js` (lock-screen Live Activity / check-in / notifications, in-app banner, Dynamic Island) and `tests/timeline.test.js`.
+  - `state.js`: simulated clock (`clockMin`, `setClock`, `dayKeysteps`), `eventWindowFull`, `rateEvent`, `dismiss`.
+  - `lib/comfort.js`: `explainOffset`.
+  - Presenter: Time of day section; Comfort offset card → Calibration history view; User profile collapses after onboarding; "Simulate feedback" renamed to "Preference feedback".
+  - `shell.js`: lock screen uses the new stack, rating buttons don't unlock, home re-renders (real date).
+  - Fixed `window.Shell` checks (const globals aren't on `window`), so the lock screen now refreshes the moment a briefing arrives.
 - 2026-11-29 — Claude Code (Mac) — Clothing-aware comfort baseline:
   - `lib/comfort.js`: `CLOTHING_COMFORT_F`, `COMFORT_BAND_F`, `typicalRating`, `impliedShift`, `baseOffset`; feedback counts only when surprising.
   - Feedback entries store `clothingWeight`.
