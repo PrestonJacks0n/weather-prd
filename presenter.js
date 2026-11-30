@@ -463,7 +463,8 @@ const Presenter = (() => {
 
   /* ---------- AI generation history ---------- */
   const STATUS = { pass: 'check', fail: 'x', warn: 'warn', 'n/a': 'minus' };
-  const histList = el.querySelector('.pr-hist-list');
+  const histPanel = el.querySelector('[data-panel="history"]');
+  const histList = histPanel.querySelector('.pr-hist-list');
   function updateBadge() {
     const n = BP.getHistory().length;
     const b = el.querySelector('.pr-badge');
@@ -475,7 +476,7 @@ const Presenter = (() => {
     updateBadge();
     if (view !== 'history') return;
     const runs = BP.getHistory().slice().reverse(); // newest first
-    el.querySelector('.pr-hist-count').textContent = `${plural(runs.length, 'run')} recorded · ${plural(BP.cacheSize(), 'input')} cached`;
+    histPanel.querySelector('.pr-hist-count').textContent = `${plural(runs.length, 'run')} recorded · ${plural(BP.cacheSize(), 'input')} cached`;
 
     const ai = runs.filter((r) => r.result.source === 'ai');
     const lat = ai.map((r) => r.result.latencyMs).filter((x) => typeof x === 'number');
@@ -485,7 +486,7 @@ const Presenter = (() => {
     const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
     const aiPct = pct(ai.length, runs.length), checkPct = pct(passed, checks.length);
     const tone = (v) => (v === 100 ? 'good' : v >= 80 ? 'warn' : 'bad');
-    el.querySelector('.pr-hist-stats').innerHTML = `
+    histPanel.querySelector('.pr-hist-stats').innerHTML = `
       <div><b class="${runs.length ? tone(aiPct) : ''}">${runs.length ? aiPct + '%' : '–'}</b><span>AI used</span></div>
       <div title="Automatic checks passed"><b class="${checks.length ? tone(checkPct) : ''}">${checks.length ? checkPct + '%' : '–'}</b><span>Checks</span></div>
       <div title="Average AI latency"><b>${lat.length ? fmtMs(Math.round(lat.reduce((a, b) => a + b, 0) / lat.length)) : '–'}</b><span>Latency</span></div>

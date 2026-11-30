@@ -432,6 +432,7 @@ Newest first. Format: `YYYY-MM-DD — who/where — what changed`.
   - Presenter: Time of day section; Comfort offset card → Calibration history view; User profile collapses after onboarding; "Simulate feedback" renamed to "Preference feedback".
   - `shell.js`: lock screen uses the new stack, rating buttons don't unlock, home re-renders (real date).
   - Fixed `window.Shell` checks (const globals aren't on `window`), so the lock screen now refreshes the moment a briefing arrives.
+  - Fixed: AI history list was empty (the count still showed). Calibration history reuses the `.pr-hist-*` classes and comes first in the DOM, so the history render wrote into the hidden calibration panel. History lookups are now scoped to `[data-panel="history"]`.
 - 2026-11-29 — Claude Code (Mac) — Clothing-aware comfort baseline:
   - `lib/comfort.js`: `CLOTHING_COMFORT_F`, `COMFORT_BAND_F`, `typicalRating`, `impliedShift`, `baseOffset`; feedback counts only when surprising.
   - Feedback entries store `clothingWeight`.
