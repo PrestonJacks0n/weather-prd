@@ -575,6 +575,9 @@ body.presenting { padding-right: 372px; }
   background: var(--pr-raised); transition: background-color .15s;
 }
 .pr-offset-card:hover { background: var(--pr-raised-2); }
+.pr-layer-card { margin-top: 8px; cursor: default; }
+.pr-layer-card:hover { background: var(--pr-raised); }
+.pr-layer-big { font-size: 20px; }
 .pr-offset-top { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--pr-text); }
 .pr-offset-top .pr-i { color: var(--pr-text-3); }
 .pr-offset-top .pr-meta { margin-left: auto; font-size: 11px; }

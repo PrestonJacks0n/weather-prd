@@ -33,6 +33,8 @@ const Briefing = (() => {
   function apply(result, key, meta = {}) {
     lastKey = key;
     BP.lastResult = { ...result, cached: !!meta.cachedAt, cachedAt: meta.cachedAt || null, at: new Date().toISOString() };
+    // Remember (per simulated day) that a layers tile was shown, so feedback can record it.
+    if ((result.tiles || []).some((t) => t.type === 'layers') && !State.get().layersShown) State.setDemo({ layersShown: true }, { silent: true });
     show({
       status: 'ready',
       source: result.source,
@@ -48,6 +50,7 @@ const Briefing = (() => {
   async function run(opts = {}) {
     const payload = briefingContext();
     const ruleTiles = BP.evaluateRules(payload);
+    const comfortTiles = BP.layerTiles(payload);                     // comfort only, never safety
     const userMessage = BP.buildUserMessage(payload, ruleTiles);
     const key = BP.cacheKey(BP.CACHE_VERSION, userMessage);
 
@@ -65,7 +68,7 @@ const Briefing = (() => {
     show(p && p.status === 'ready' ? { ...p, updating: true } : { status: 'loading' });
     document.dispatchEvent(new CustomEvent('bp:running', { detail: { force: !!opts.force } }));
 
-    const result = await BP.runSuggest({ payload, ruleTiles, url: url(), signal: ctrl.signal });
+    const result = await BP.runSuggest({ payload, ruleTiles, comfortTiles, url: url(), signal: ctrl.signal });
     if (mine !== seq) return;                                        // a newer run took over
     inflight = null;
     if (result.reason) console.info('[Be Prepared] fallback:', result.reason);

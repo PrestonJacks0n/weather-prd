@@ -47,7 +47,7 @@ open index.html          # macOS; or open the file in any browser
 
 ## 3. Architecture
 
-Plain HTML/CSS/JS, no framework. Scripts load in this order: `icons.js` → `data.js` → `config.js` → `lib/presets.js` → `lib/comfort.js` → `lib/storage.js` → `lib/rules.js` → `lib/suggest.js` → `lib/history.js` → `lib/timeline.js` → `scenarios.js` → `state.js` → `app.js` → `shell.js` → `calendar.js` → `presenter.js` → `briefing.js` → `activity.js`. They are classic scripts sharing globals, not ES modules.
+Plain HTML/CSS/JS, no framework. Scripts load in this order: `icons.js` → `data.js` → `config.js` → `lib/presets.js` → `lib/comfort.js` → `lib/storage.js` → `lib/rules.js` → `lib/layers.js` → `lib/suggest.js` → `lib/history.js` → `lib/timeline.js` → `scenarios.js` → `state.js` → `app.js` → `shell.js` → `calendar.js` → `presenter.js` → `briefing.js` → `activity.js`. They are classic scripts sharing globals, not ES modules.
 
 The demo is a whole phone: **lock screen → home screen → Weather or Calendar app**. Each is a `<section class="screen" data-screen="…">` inside `.device`; `Shell.go(name)` shows one. On desktop a **presenter panel** sits beside the phone.
 
@@ -79,7 +79,9 @@ The demo is a whole phone: **lock screen → home screen → Weather or Calendar
 | `app.js` | Renders everything from `CITIES` with template strings, then wires up the interactions. `alertBannerHTML(c)` renders the official alert banner(s) above the card; `prepCard(c)` renders the Be Prepared card states (current-location page only); `renderPrepCard()` re-renders just that card; `esc()` HTML-escapes AI text. |
 | `screenshots/` | Reference screenshots of the real app. Don't modify. |
 | `lib/presets.js` | **Be Prepared data layer.** Versioned tile presets (`PRESETS`), `SAFETY_CHECK_TYPES`, `rankTiles()`. |
-| `lib/comfort.js` | Pure functions: `computeOffset`, `deriveSunSensitive`, `getSunThreshold`, `applyOffset`. **Safety guardrail lives here.** |
+| `lib/comfort.js` | Pure functions: `computeOffset`, `deriveSunSensitive`, `getSunThreshold`, `applyOffset`, `computeLayerThreshold` / `explainLayerThreshold`. **Safety guardrail lives here.** |
+| `lib/layers.js` | **Layer changes (comfort only):** `findLayerChanges(payload, prefs, {daytimeHours})` → `{thresholdF, basis, changes[{direction, atTime, fromF, toF, eventId?}]}`; `layerTiles(payload)` → the deterministic `layers` tile. |
+| `tests/layers.test.js` | 11 tests: cold-commute timing, indoor hours skipped, calendar off, flat day, one of each direction, guardrail (warm vs cold), merge/AI wording, number check, threshold rule/clamp/storage. |
 | `lib/storage.js` | localStorage wrapper for prefs, feedback and events, plus onboarding/feedback/event mutators and `buildPrefsContext()`. |
 | `tests/data-layer.test.js` | Node built-in test runner, no dependencies: `node --test 'tests/*.test.js'`. |
 | `lib/rules.js` | **Safety rules** (pure): `RULE_THRESHOLDS`, `summarizeWindow()` (forecast over an event's start→end), `evaluateRules(payload)` → rule tiles. Raw values only. `alertBanners(alerts)` → banner data straight from the feed (http(s) `url` only). |
@@ -150,6 +152,18 @@ section.page
   - **Clothing in feedback:** entries have an optional `clothingWeight` (what they wore). `State.addFeedback` fills in the current prefs value.
   - **Onboarding step 2** asks "What are you wearing right now?", because it's the clothing for the calibration reading. It still serves as the usual clothing for the AI's wording.
   - **Presenter:** the **Comfort offset** card (top of Demo controls) shows the number and a one-line explanation. Clicking it opens **Calibration history** (`BP.explainOffset`, the same functions as `computeOffset`, so it can't drift). "Felt at X°F" / "Wearing" live in the collapsible **User profile**; editing either re-takes the reading at the current scenario's feels-like.
+- **Layer threshold (`layerThresholdF`, derived like `offsetF`; `lib/comfort.js`).** How big a swing in personal feels-like earns a "shed / add a layer" tip.
+  - Recomputed from scratch on every prefs/feedback write: `10 + Σ step` over the **last 10** feedback entries, clamped to **6..14**. Never stored as a counter; `setPrefs({layerThresholdF})` is ignored.
+  - Step per entry (`layerThresholdStep`):
+
+    | Rating | Layers tile shown that day? | Step |
+    |---|---|---|
+    | too cold / too warm | no | −1 (we missed a swing: more sensitive) |
+    | too cold / too warm | yes | +1 (the tip didn't match how it felt) |
+    | just right, got burned | either | 0 |
+    | any | not recorded (older entries) | ignored |
+  - Feedback entries have an optional `layersShown` (boolean, `null` if unknown). `State.addFeedback` fills it from `State.get().layersShown`, a per-simulated-day demo flag that `briefing.js` sets when a result with a `layers` tile is shown, cleared on scenario load / Reset.
+  - Presenter: a **Layer threshold** card under the comfort offset with the value, one-line why (`explainLayerThreshold`), and today's changes ("shed 13:00 · add 17:30").
 - **Feedback is append-only.** `addFeedback()` is the only writer; there is deliberately no `setFeedback`.
 - **Prefs before onboarding:** `getPrefs().onboardedAt === null` means "not onboarded yet".
 - **Safety guardrail (cited in the PRD):** personalization can only make safety advice *more* cautious.
@@ -257,12 +271,20 @@ The site is static (to be hosted on Vercel), so the browser can't hold an API ke
 4. `needs_clarification` must name a real event id, otherwise it becomes `null`.
 5. **Number check:** every number with a unit or label (`°`, `°F`, `degrees`, `%`, `mph`, `UV`, `AQI`) in the headline, details, titles or question must be within ±1 of an input number **of the same unit**. Input numbers are grouped by key name: temp/feels → °, rain/humidity → %, wind/gust → mph, uv → UV, aqi → AQI. Numbers inside input strings count for their own unit; unitless ones (e.g. "heat index up to 100") count for any unit. Clock times and unitless numbers in the AI text aren't checked. **Any failure rejects the whole AI response.**
 
+**Layer changes** (`lib/layers.js`, comfort, never safety).
+- `briefingContext()` sets `today.layerChanges = BP.findLayerChanges(payload, prefs, { daytimeHours })`, so the AI sees it and any number it cites passes the number check (keys ending in `…F` such as `fromF`, `toF`, `thresholdF` count as °).
+- **What's walked:** personal feels-like per hour = hourly temp + (current feels-like − current temp) + `offsetF`, rounded. Points are the hours of each upcoming **outdoor/unknown** event (from its start, or now if running); if there are none (no calendar, or indoor only), the daytime hours from now to sunset. Indoor time is never checked, so there's no "shed a layer" while in class.
+- **Detection:** the reference starts at the first point. Reaching reference + threshold → `remove`, reference − threshold → `add`; the reference moves to that point either way. Only the first crossing of each direction is reported (max one remove, one add). `atTime` = max(hour start, event start).
+- **Tile:** `layerTiles()` makes one `layers` tile, `source: "comfort"`, e.g. "Shed a layer ~13:00 (63°), add one by 17:30 (53°)", "Shed a layer around 13:00 (feels 63°)", "Add a layer by 17:30 for Walk home". It goes to `runSuggest({ comfortTiles })`, not to `safetyTiles`. Rank 3 (`layers` preset), so it's below every safety tile and is the first cut by the 3-tile cap.
+- **AI wording:** the AI may reword it, but only wording that still mentions each change time (`keepTimes`, "13:00" or "1:00") is used; otherwise the deterministic detail stays. Presenter tags it *Comfort* / *Comfort · AI wording*.
+- Cold commute (default, threshold 10): remove at 13:00 (lunch, 41° → 63°), add at 17:30 (walk home, 63° → 53°).
+
 **Official alert banner** (`alertBannerHTML` in `app.js`, data from `BP.alertBanners(c.alerts)`).
 - Its own card **above** Be Prepared on the current-location page, styled after `screenshots/IMG_0954.jpg`: filled warning triangle + bold title, the original text, the agency in muted gray, and a **Details** link when the alert has an http(s) `url`.
 - Renders whenever `alerts` is non-empty, straight from the feed: independent of prefs, feedback, calendar access and the AI result. Alert text never goes through the AI and is never trimmed.
 - The `alert` rule still fires, so the AI still gets it in `safetyTiles`. The card hides the duplicate `alert` tile (`mergeTiles(..., { alertBanner })`); it's removed **before** ranking, so its slot goes to the next tile and no other safety tile is cut. Results carry `alertBanner: true`; `evaluateRun` counts the banner as a kept safety tile.
 - Lock screen: an extra notification (title + agency, "until HH:MM") above the briefing (`Activity.lockStackHTML`).
-- **Cache namespace:** `BP.CACHE_VERSION` (`v1/m2`) = prompt version + merge version, so cached results from before the banner (with an alert tile) aren't reused.
+- **Cache namespace:** `BP.CACHE_VERSION` = prompt version + merge version (`v1/m2` banner, now `v1/m3` comfort-tile wording rule), so cached results from an older merge aren't reused.
 
 **Merge.** Rule tiles plus valid AI tiles, one per type:
 - If the AI wrote a tile of the same type as a rule tile, the rule tile **stays** but takes the AI's detail (`aiDetail: true`).
@@ -322,6 +344,7 @@ Only the current-location page (index 0) shows the card.
 4. The prompt forbids contradicting or softening warnings, and any made-up number rejects the whole AI response.
 5. On any failure, the user still gets the rule tiles.
 6. Tests prove that "runs warm" and "runs cold" profiles get identical safety tiles.
+7. Layer changes are the only use of personal feels-like that produces a tile, and that tile (`layers`, source `comfort`) is never in `safetyTiles` and ranks below every safety tile.
 
 ### Interactions
 - **Swipe between cities:** `.pages` horizontal scroll-snap; page dots and ←/→ keys also work. `applyTheme(i)` swaps the sky/card CSS vars.
@@ -384,6 +407,7 @@ Only the current-location page (index 0) shows the card.
 - 5 demo scenarios (cold commute + warm afternoon [default, profile runs cold], typical LA day, beach + heat advisory, rainy commute, ambiguous events) and a presenter panel: profile controls, simulated feedback (shows `offsetF` learning), live `briefingContext()`.
 - **Suggest Worker** (`worker/`): locked-down Anthropic proxy with 18 passing tests. Deployed. Repo changes are pending redeploy (see the Worker section).
 - **Be Prepared pipeline:** event-window payload, safety rules, prompt v1, validation + unit-aware number check, merge, fallback, card states, clarification flow, presenter "What the AI returned". 32 pipeline tests. Verified end-to-end in headless Chrome against the live Worker, both AI and fallback paths.
+- **Layer changes:** "shed / add a layer" tile with times from the personal feels-like swing, threshold learned from feedback (6–14°F), shown in the presenter.
 - **Official alert banner** above Be Prepared (plus lock-screen mirror), independent of profile/AI; no duplicate alert tile, no freed-slot loss.
 - Fallback briefings are labelled "Basic forecast advice"; "Too hot" is shown as "Too warm".
 - **AI cache + history:** persistent exact-input cache, Regenerate, presenter AI history view with per-run checks and Export JSON. 12 tests; verified in the browser (a reload served from cache with 0 Worker calls).
@@ -431,6 +455,10 @@ Only the current-location page (index 0) shows the card.
 | 2026-11-29 | Post-event check-in is a Live Activity (lock screen + Dynamic Island) that turns into the rating prompt, plus an in-app banner | Matches iOS patterns; rating right after the event gives feedback measured against the conditions *during* it. |
 | 2026-11-29 | Simulated time never changes the date | Requested: dates always show the real today. |
 | 2026-11-29 | Comfort offset is its own top block with Calibration history; User profile collapses after onboarding | Feedback changes the offset, so the offset (and why) is the important readout; profile answers are set-once. |
+| 2026-11-29 | Layer changes are a deterministic comfort tile (`source: "comfort"`), checked only over outdoor moments | Timing must be reliable, so code computes it and the AI only rewords. Walking only outdoor/unknown event hours avoids "shed a layer" while in class; daytime is the fallback with no outdoor events. Personal values never reach the safety rules. |
+| 2026-11-29 | Layer detection uses a moving reference (moves after each crossing) | Comparing only to the start can't find the evening "add" after a warm afternoon: 53° is still warmer than the 41° morning. |
+| 2026-11-29 | Layer threshold: 10 ± 1 per recent rating with `layersShown`, clamped 6..14, last 10 entries, recomputed from scratch | Same pattern as `offsetF` (no stored counter, so it can't drift). Older entries without the flag are ignored. "Shown" is tracked per simulated day, which is coarse but honest for the demo. |
+| 2026-11-29 | AI rewording of the layers tile is kept only if it mentions the change times | Live run: the AI rewrote it to "bring a jacket for the morning walk", losing the "when" the feature exists for. |
 | 2026-11-29 | Official alerts are a banner above Be Prepared, not a tile; the `alert` rule stays for the AI | Alerts must show for everyone, with the agency's exact wording, regardless of profile or AI. Hiding the tile before ranking means the banner never costs another safety tile its slot. |
 | 2026-11-29 | Fallback briefings show "Basic forecast advice" | Honest about the lower-quality path without exposing technical reasons; the reason stays in the presenter. Replaces "fallback looks identical". |
 | 2026-11-29 | User-facing "Too hot" → "Too warm"; stored key stays `too_hot` | Friendlier, matches onboarding copy; saved feedback and tests keep working. |
@@ -439,6 +467,14 @@ Only the current-location page (index 0) shows the card.
 
 ## 7. Changelog
 Newest first. Format: `YYYY-MM-DD — who/where — what changed`.
+
+- 2026-11-29 — Claude Code (Mac) — Layer changes + learned layer threshold:
+  - New `lib/layers.js` (`findLayerChanges`, `layerTiles`) loaded after `lib/rules.js`; `tests/layers.test.js` (11).
+  - `lib/comfort.js`: `computeLayerThreshold`, `explainLayerThreshold`, `layerThresholdStep`, `LAYER_THRESHOLD_*`. `lib/storage.js`: derived `prefs.layerThresholdF`, optional feedback `layersShown`.
+  - `lib/suggest.js`: `runSuggest({ comfortTiles })`, merge keeps `source: "comfort"` and only takes AI wording that keeps `keepTimes`; `…F` keys count as ° in the number check; `CACHE_VERSION` → `v1/m3`.
+  - `state.js`: `today.layerChanges` in `briefingContext()`, `layersShown` demo flag fed into feedback. `briefing.js` passes comfort tiles and sets the flag.
+  - Presenter: Layer threshold card (value, why, today's changes); *Comfort* tile tag.
+  - 101 tests + 18 worker passing. Verified over http against the live Worker (AI + fallback; a "too cold" check-in on a day with a tip moved the threshold 10 → 11).
 
 - 2026-11-29 — Claude Code (Mac) — Alert banner, fallback label, "Too warm", cold-commute scenario:
   - Official alert banner above Be Prepared (`alertBannerHTML`, `BP.alertBanners`, styles in `styles.css`, `alertFill`/`chevron` icons) + lock-screen alert notification. Heat advisory fixture has `url: https://alerts.weather.gov`.

@@ -92,6 +92,11 @@ const Presenter = (() => {
           <b class="pr-offset-big"></b>
           <span class="pr-baseline"></span>
         </button>
+        <div class="pr-offset-card pr-layer-card">
+          <span class="pr-offset-top">${ico('dial')}<span>Layer threshold</span><span class="pr-meta pr-layer-today"></span></span>
+          <b class="pr-offset-big pr-layer-big"></b>
+          <span class="pr-baseline pr-layer-why"></span>
+        </div>
       </section>
 
       <section class="pr-sec pr-profile">
@@ -205,6 +210,14 @@ const Presenter = (() => {
     el.querySelector('.pr-baseline').textContent = s.onboarded ? baselineText(p) : 'Not onboarded yet. Set how it feels and what they’re wearing below.';
     el.querySelector('.pr-offset-count').textContent = s.onboarded ? plural(1 + s.feedback.length, 'data point') : '';
 
+    // Layer threshold (lib/comfort.js explainLayerThreshold) + today's layer changes (lib/layers.js)
+    el.querySelector('.pr-layer-big').textContent = `${p.layerThresholdF}°F`;
+    el.querySelector('.pr-layer-why').textContent = layerWhy(BP.explainLayerThreshold(s.feedback));
+    const lc = briefingContext().today.layerChanges;
+    el.querySelector('.pr-layer-today').textContent = lc.changes.length
+      ? lc.changes.map((c) => `${c.direction === 'remove' ? 'shed' : 'add'} ${c.atTime}`).join(' · ')
+      : 'no change today';
+
     // User profile: open until onboarding is done, then collapsed (click to expand)
     if (s.onboarded !== lastOnboarded) { profileOpen = !s.onboarded; lastOnboarded = s.onboarded; }
     const prof = el.querySelector('.pr-profile');
@@ -248,6 +261,19 @@ const Presenter = (() => {
   }
 
   const FELT_SHORT = { too_cold: 'Too cold', just_right: 'Just right', too_hot: 'Too warm' };
+
+  // One line: why the layer threshold is what it is.
+  function layerWhy(x) {
+    const parts = [];
+    if (x.missed) parts.push(`−${x.missed}: felt off on a day with no layers tip`);
+    if (x.mismatched) parts.push(`+${x.mismatched}: felt off despite the tip`);
+    if (!parts.length) {
+      return x.matched ? `Default ${x.base}°F. Layers tips matched how it felt (${plural(x.matched, 'rating')}).`
+        : `Default ${x.base}°F. A swing this big in their feels-like earns a shed/add-a-layer tip.`;
+    }
+    const clamped = x.total !== x.raw ? ` (kept within ${BP.LAYER_THRESHOLD_MIN_F}–${BP.LAYER_THRESHOLD_MAX_F}°F)` : '';
+    return `Starts at ${x.base}°F. ${parts.join('; ')}${clamped}.`;
+  }
   const CLOTHES_SHORT = { light: 'light', medium: 'medium', heavy: 'heavy' };
   const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
   let profileOpen = true;
@@ -414,8 +440,9 @@ const Presenter = (() => {
   // Read-only view of BP.lastResult (set by briefing.js after every run).
   const tileHTML = (t) => {
     const title = t.type === 'other' ? t.title : (BP.PRESETS.types[t.type] || BP.PRESETS.types.other).title;
-    const src = t.source === 'rule' ? 'rule' : 'ai';
-    const tag = t.source === 'rule' && t.aiDetail ? 'Rule · AI wording' : t.source === 'rule' ? 'Rule' : 'AI';
+    const src = t.source === 'rule' || t.source === 'comfort' ? 'rule' : 'ai';
+    const kind = t.source === 'comfort' ? 'Comfort' : 'Rule';
+    const tag = src === 'rule' && t.aiDetail ? `${kind} · AI wording` : src === 'rule' ? kind : 'AI';
     return `<li><span class="pr-tile-ico ${src}" aria-hidden="true">${PREP_ICONS[t.type] || PREP_ICONS.sparkles}</span>
       <span><span class="pr-tile-top"><b>${esc(title)}</b><i class="pr-tag ${src}">${esc(tag)}</i></span><span class="pr-tile-detail">${esc(t.detail)}</span></span></li>`;
   };

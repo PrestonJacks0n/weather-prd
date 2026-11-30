@@ -29,7 +29,7 @@ const State = (() => {
   };
   const freshDemo = () => {
     seedEvents(SCENARIOS[0]);
-    return { scenarioId: SCENARIOS[0].id, calendarAccess: applyProfile(SCENARIOS[0], null), clockMin: null, dismissed: [] };
+    return { scenarioId: SCENARIOS[0].id, calendarAccess: applyProfile(SCENARIOS[0], null), clockMin: null, dismissed: [], layersShown: false };
   };
 
   // First run in this browser: the default scenario's events and profile.
@@ -38,7 +38,7 @@ const State = (() => {
     demo = freshDemo();
     writeDemo(demo);
   }
-  demo = { clockMin: null, dismissed: [], ...demo }; // older saved demo state
+  demo = { clockMin: null, dismissed: [], layersShown: false, ...demo }; // older saved demo state
 
   const subs = new Set();
   const emit = (what) => subs.forEach((fn) => fn(what));
@@ -52,6 +52,7 @@ const State = (() => {
         calendarAccess: demo.calendarAccess,       // null = never asked, true/false = answered
         clockMin: demo.clockMin,                   // null = scenario start time
         dismissed: demo.dismissed || [],
+        layersShown: !!demo.layersShown,           // a layers tile was shown on this simulated day
         prefs,
         onboarded: prefs.onboardedAt !== null,
         events: BP.getEvents(),
@@ -72,7 +73,8 @@ const State = (() => {
     setPrefs(patch) { BP.setPrefs(patch); emit({ prefs: true }); },
     addFeedback(entry) {
       const d = CITIES[0].details;
-      const e = BP.addFeedback({ feelsLikeF: d.feels.value, uv: d.uv.value, humidity: d.humidity.value, clothingWeight: BP.getPrefs().clothingWeight, ...entry });
+      // layersShown: did today's card show a layers tile (set by briefing.js)? Feeds the layer threshold.
+      const e = BP.addFeedback({ feelsLikeF: d.feels.value, uv: d.uv.value, humidity: d.humidity.value, clothingWeight: BP.getPrefs().clothingWeight, layersShown: !!demo.layersShown, ...entry });
       emit({ feedback: true });
       return e;
     },
@@ -116,7 +118,7 @@ function loadScenario(id) {
   const sc = scenarioById(id);
   seedEvents(sc);
   State.applyScenarioProfile(sc);
-  State.setDemo({ scenarioId: sc.id, clockMin: null, dismissed: [] }, { silent: true });
+  State.setDemo({ scenarioId: sc.id, clockMin: null, dismissed: [], layersShown: false }, { silent: true });
   applyScenarioCity();                  // CITIES[0] must update before anyone re-renders
   if (typeof renderWeather === 'function') renderWeather();
   State.notify({ demo: { scenarioId: sc.id }, clock: true });
@@ -220,7 +222,7 @@ function briefingContext() {
   const dayEnd = now < sunset ? sunset : 24 * 60;
   const daytime = windowFor(now, dayEnd, hoursBetween(now, dayEnd));
 
-  return {
+  const payload = {
     profile: { ...BP.buildPrefsContext(), calendarAccess: !!s.calendarAccess, onboarded: s.onboarded },
     location: c.name,
     now: clockText(),
@@ -238,4 +240,8 @@ function briefingContext() {
     alerts: c.alerts,
     events,
   };
+  // Comfort only (lib/layers.js): when the PERSONAL feels-like swings by the learned threshold.
+  // Never read by the safety rules.
+  payload.today.layerChanges = BP.findLayerChanges(payload, s.prefs, { daytimeHours: hoursBetween(now, dayEnd) });
+  return payload;
 }
