@@ -180,6 +180,15 @@ function noticesHTML(n) {
   return loc + nf;
 }
 
+// "Not right?" override (handled in briefing.js): closed → open (choices) → done ("Thanks, noted.").
+let overrideUI = 'closed';
+const OVERRIDES = [['too_warm', 'Too warm for me'], ['too_cold', 'Too cold for me'], ['plans', 'My plans are wrong'], ['dismiss', 'Dismiss']];
+function overrideHTML() {
+  if (overrideUI === 'done') return '<span class="prep-override-done">Thanks, noted.</span>';
+  if (overrideUI === 'open') return `<div class="prep-override" role="group" aria-label="What’s not right?">${OVERRIDES.map(([k, t]) => `<button data-override="${k}">${t}</button>`).join('')}</div>`;
+  return '<button class="prep-override-link" data-override-open aria-expanded="false">Not right?</button>';
+}
+
 function prepCard(c) {
   const p = c.prep || {};
   if (p.status !== 'ready') {
@@ -201,7 +210,10 @@ function prepCard(c) {
     </div>` : ''}
     ${tiles.length ? `<div class="prep-items" style="--n:${tiles.length}">${tiles.map(prepTileHTML).join('')}</div>` : ''}
     ${noticesHTML(p.notices)}
-    ${p.source === 'fallback' ? '<p class="prep-note">Basic forecast advice</p>' : ''}
+    <div class="prep-foot ${overrideUI === 'open' ? 'open' : ''}">
+      ${p.source === 'fallback' ? '<span class="prep-note">Basic forecast advice</span>' : '<span></span>'}
+      ${overrideHTML()}
+    </div>
   </div>`;
 }
 

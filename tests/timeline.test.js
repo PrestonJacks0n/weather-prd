@@ -25,11 +25,13 @@ test('keysteps: briefing, then start + check-in for outdoor/unknown events only'
     ['15:00', 'checkin', 'b'],
     ['19:00', 'event_start', 'c'],
     ['21:00', 'checkin', 'c'],
+    ['21:00', 'daily_checkin', null],  // after the last event (21:00 > 20:00)
   ]);
 });
 
-test('keysteps: calendar access off → only the morning briefing', () => {
-  assert.deepEqual(T.computeKeysteps({ startMin: START, events: EVENTS, calendarAccess: false }).map((s) => s.kind), ['briefing']);
+test('keysteps: calendar access off → morning briefing + daily check-in at 20:00', () => {
+  const steps = T.computeKeysteps({ startMin: START, events: EVENTS, calendarAccess: false });
+  assert.deepEqual(steps.map((s) => [T.fmtMinutes(s.at), s.kind]), [['09:35', 'briefing'], ['20:00', 'daily_checkin']]);
 });
 
 test('keysteps: at the same minute, a check-in comes before the next start', () => {
@@ -143,4 +145,11 @@ test('explainOffset: raw onboarding shift is reported before the ±10 cap; fixed
   const fixed = explainOffset({ calibration: 'too_hot', clothingWeight: 'light' }, []);
   assert.equal(fixed.baseSource, 'fixed');
   assert.equal(fixed.base, 4);
+});
+
+test('dailyCheckinAt: 20:00, or after the last event if later; capped at 23:59', () => {
+  assert.equal(T.dailyCheckinAt({ startMin: START, events: [{ end: '18:15' }], calendarAccess: true }), 20 * 60);
+  assert.equal(T.dailyCheckinAt({ startMin: START, events: [{ end: '22:30' }], calendarAccess: true }), 22 * 60 + 30);
+  assert.equal(T.dailyCheckinAt({ startMin: START, events: [{ end: '22:30' }], calendarAccess: false }), 20 * 60);
+  assert.equal(T.dailyCheckinAt({ startMin: START, events: [{ end: '23:59' }, { end: '23:00' }], calendarAccess: true }), 23 * 60 + 59);
 });

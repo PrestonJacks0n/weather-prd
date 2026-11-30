@@ -68,6 +68,7 @@ const Activity = (() => {
         <div class="la-sub">${esc(what)}</div>
       </div>`;
     }
+    if (banner || Shell.current === 'lock') track('logOnce', 'comfort_prompt_shown', `ev:${ev.id}`, { eventId: ev.id });
     const w = eventWindowFull(ev);
     const cond = w.maxFeelsLike != null ? `Felt like ${w.minFeelsLike === w.maxFeelsLike ? '' : `${w.minFeelsLike}–`}${w.maxFeelsLike}°F` : '';
     return `<div class="la checkin">
@@ -78,6 +79,34 @@ const Activity = (() => {
     </div>`;
   }
   const fmtOff = (n) => `${n > 0 ? '+' : ''}${n.toFixed(1)}°F`;
+
+  /* ---------- daily "Did today's advice help?" check-in (analytics only, never the comfort offset) ---------- */
+  const DAILY = [['layers', 'Helped me choose layers'], ['matched', 'Matched how it felt'], ['both', 'Both'], ['neither', 'Neither']];
+  const DAILY_LABEL = Object.fromEntries(DAILY);
+  const today = () => BP.localDateOf();
+  const dailyAt = () => { const st = s(); return BP.dailyCheckinAt({ startMin: dayStartMin(), events: st.events, calendarAccess: !!st.calendarAccess }); };
+  /** The reply for today's check-in, from the analytics log (replies count for the day they're about). */
+  const dailyReply = () => BP.getAnalytics().filter((e) => e.type === 'checkin_reply' && e.extra.forDate === today()).slice(-1)[0] || null;
+  const dailyDue = () => simMin() >= dailyAt() && !s().dismissed.includes(`daily:${today()}`);
+  const track = (fn, ...a) => { if (typeof Tracking !== 'undefined') Tracking[fn](...a); };
+
+  function dailyCard({ banner = false } = {}) {
+    const reply = dailyReply();
+    const dismiss = `<button class="la-x" data-dismiss="daily:${esc(today())}" aria-label="Dismiss">${CLOSE}</button>`;
+    if (reply) {
+      return `<div class="la checkin done">
+        <div class="la-head">${PREP_ICONS.sparkles}<span>Be Prepared</span><span class="la-time">${esc(BP.fmtMinutes(dailyAt()))}</span>${dismiss}</div>
+        <div class="la-title">Thanks! “${esc(DAILY_LABEL[reply.extra.answer] || reply.extra.answer)}”</div>
+        <div class="la-sub">This helps us tune tomorrow’s advice. It doesn’t change your comfort settings.</div>
+      </div>`;
+    }
+    if (banner || Shell.current === 'lock') track('logOnce', 'checkin_shown', `daily:${today()}`, { forDate: today() });
+    return `<div class="la checkin daily">
+      <div class="la-head">${PREP_ICONS.sparkles}<span>Be Prepared · Daily check-in</span><span class="la-time">${esc(banner ? 'now' : BP.agoText(dailyAt(), simMin()))}</span>${dismiss}</div>
+      <div class="la-title">Did today’s advice help?</div>
+      <div class="la-rate daily">${DAILY.map(([k, t]) => `<button data-daily="${k}"><span>${t}</span></button>`).join('')}</div>
+    </div>`;
+  }
 
   function briefingNotif() {
     const c = CITIES[0];
@@ -112,6 +141,7 @@ const Activity = (() => {
     if (live) cards.push(liveCard(live));
     const alerts = alertNotifs();
     if (alerts) cards.push(alerts);
+    if (dailyDue()) cards.push(dailyCard());
     checkins.slice(0, live ? 1 : 2).forEach((c) => cards.push(checkinCard(c)));
     return `<div class="lock-stack">${cards.join('')}${briefingNotif()}</div>`;
   }
@@ -138,6 +168,7 @@ const Activity = (() => {
 
   function bannerHTML(step) {
     if (step.kind === 'briefing') return briefingNotif();
+    if (step.kind === 'daily_checkin') return dailyDue() ? dailyCard({ banner: true }) : '';
     const ev = BP.getEvents().find((e) => e.id === step.eventId);
     if (!ev) return '';
     if (step.kind === 'event_start') return liveCard(ev);
@@ -158,8 +189,17 @@ const Activity = (() => {
   /* ---------- events ---------- */
   document.addEventListener('click', (e) => {
     const rate = e.target.closest('[data-rate]');
+    const daily = e.target.closest('[data-daily]');
+    if (daily && device.contains(daily)) {
+      e.stopPropagation();
+      track('log', 'checkin_reply', { answer: daily.dataset.daily, forDate: today() }); // analytics only
+      if (bannerStep && bannerStep.kind === 'daily_checkin') { banner.innerHTML = bannerHTML(bannerStep); clearTimeout(bannerTimer); bannerTimer = setTimeout(hideBanner, 4000); }
+      Shell.refreshLock();
+      return;
+    }
     if (rate && device.contains(rate)) {
       e.stopPropagation();
+      track('log', 'comfort_tap', { rating: rate.dataset.rate, eventId: rate.dataset.event });
       rateEvent(rate.dataset.event, rate.dataset.rate);
       if (bannerStep && bannerStep.kind === 'checkin') { clearTimeout(bannerTimer); bannerTimer = setTimeout(hideBanner, 4000); }
       return;
@@ -181,7 +221,7 @@ const Activity = (() => {
     if (!fired.length) { if (what.clock.to < what.clock.from) hideBanner(); return; }
     if (Shell.current === 'lock') return;   // the lock screen shows them itself
     const last = fired[fired.length - 1];
-    showBanner(last, last.kind === 'checkin' ? 12000 : 6000);
+    showBanner(last, last.kind === 'checkin' || last.kind === 'daily_checkin' ? 12000 : 6000);
   });
   document.addEventListener('bp:suggest', () => {
     if (bannerStep && bannerStep.kind === 'briefing') banner.innerHTML = bannerHTML(bannerStep);

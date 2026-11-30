@@ -42,6 +42,7 @@ const Presenter = (() => {
     back: S24('<path d="M14.5 6 8.5 12l6 6"/>'),
     dial: S24('<path d="M4 16a8 8 0 1 1 16 0"/><path d="M12 16l3.5-5"/><circle cx="12" cy="16" r="1" fill="currentColor" stroke="none"/>'),
     play: S24('<path d="M8 5.5v13l10-6.5z"/>'),
+    chart: S24('<path d="M4 20.5h16"/><path d="M6.5 17v-5M11 17V7.5M15.5 17v-7M20 17V4.5"/>'),
     sunny: UI_ICONS.uv, sparkle: UI_ICONS.sparkle, code: S24('<path d="M8.5 7 3.5 12l5 5M15.5 7l5 5-5 5"/>'),
   };
   const ico = (k) => `<span class="pr-i" aria-hidden="true">${I[k] || ''}</span>`;
@@ -63,6 +64,7 @@ const Presenter = (() => {
         <div class="pr-seg pr-tabs" role="tablist" aria-label="Panel view">
           <button data-view="controls" role="tab">${ico('sliders')}<span>Demo controls</span></button>
           <button data-view="history" role="tab">${ico('history')}<span>AI history</span><b class="pr-badge" hidden></b></button>
+          <button data-view="metrics" role="tab">${ico('chart')}<span>Metrics</span></button>
         </div>
         <button class="pr-close" aria-label="Hide demo controls" title="Hide panel">${I.close}</button>
       </div>
@@ -158,6 +160,36 @@ const Presenter = (() => {
         </div>
         <section class="pr-sec"><div class="pr-hist-stats pr-cal-stats"></div><p class="pr-note pr-cal-rule"></p></section>
         <div class="pr-hist-list pr-cal-list"></div>
+      </div>
+
+      <div class="pr-view" data-panel="metrics" hidden>
+        <section class="pr-sec">
+          <header class="pr-sec-head">${ico('chart')}<h3>Funnel</h3><label class="pr-meta pr-date-pick">Day <select data-metrics-date aria-label="Local date"></select></label></header>
+          <ol class="pr-funnel"></ol>
+          <p class="pr-note">Distinct users per step on that day. Check-in replies count for the day they’re about.</p>
+        </section>
+        <section class="pr-sec">
+          ${head('sparkle', 'North Star', '<span class="pr-meta">selected day</span>')}
+          <div class="pr-ns"><b class="pr-ns-value"></b><span>daily users with confirmed guidance value (“Both”)</span></div>
+          <p class="pr-note pr-ns-drivers"></p>
+        </section>
+        <section class="pr-sec">
+          ${head('dial', 'KPIs', '<span class="pr-meta">all days · per user per day</span>')}
+          <div class="pr-hist-stats six pr-kpis"></div>
+        </section>
+        <section class="pr-sec">
+          ${head('clock', 'Ops', '<span class="pr-meta">from AI history</span>')}
+          <div class="pr-hist-stats three pr-ops"></div>
+        </section>
+        <section class="pr-sec">
+          <div class="pr-hist-actions">
+            <p class="pr-meta pr-metrics-count"></p>
+            <button class="pr-btn" data-export-metrics title="Download the metrics and the raw event log">${ico('download')}Export metrics JSON</button>
+          </div>
+        </section>
+        <footer class="pr-foot pr-hist-foot">
+          <div><button class="pr-link pr-danger" data-clear-metrics>${ico('trash')}Clear metrics</button></div>
+        </footer>
       </div>
 
       <div class="pr-view" data-panel="history" hidden>
@@ -282,7 +314,7 @@ const Presenter = (() => {
   let lastOnboarded = null;
 
   /* ---------- time of day (key moments only) ---------- */
-  const STEP_ICON = { briefing: 'sparkle', event_start: 'play', checkin: 'chat' };
+  const STEP_ICON = { briefing: 'sparkle', event_start: 'play', checkin: 'chat', daily_checkin: 'check' };
   function renderTime() {
     const steps = dayKeysteps();
     const now = simMin();
@@ -419,6 +451,10 @@ const Presenter = (() => {
     else if (d.view) setView(d.view);
     else if (t.hasAttribute('data-regen')) Briefing.regenerate();
     else if (t.hasAttribute('data-export')) exportHistory();
+    else if (t.hasAttribute('data-export-metrics')) exportMetrics();
+    else if (t.hasAttribute('data-clear-metrics')) {
+      if (confirm('Clear all metrics events? This can’t be undone.')) { BP.clearAnalytics(); document.dispatchEvent(new Event('bp:analytics-cleared')); metricsDate = null; renderMetrics(); }
+    }
     else if (t.hasAttribute('data-clear-history')) { if (confirm('Clear all AI generation history? This can’t be undone.')) { BP.clearHistory(); renderHistory(); } }
     else if (t.hasAttribute('data-clear-cache')) { BP.clearCache(); renderHistory(); }
     else if (t.classList.contains('pr-reset')) State.reset();
@@ -429,7 +465,7 @@ const Presenter = (() => {
   /* ---------- view switch ---------- */
   let view = 'controls';
   function setView(v) {
-    view = ['history', 'comfort'].includes(v) ? v : 'controls';
+    view = ['history', 'comfort', 'metrics'].includes(v) ? v : 'controls';
     el.querySelectorAll('[data-view]').forEach((b) => {
       b.classList.toggle('on', b.dataset.view === view);
       b.setAttribute('aria-selected', b.dataset.view === view);
@@ -438,6 +474,7 @@ const Presenter = (() => {
     el.querySelector('.pr-body').scrollTop = 0;
     if (view === 'history') renderHistory();
     if (view === 'comfort') renderComfort();
+    if (view === 'metrics') renderMetrics();
   }
 
   // Read-only view of BP.lastResult (set by briefing.js after every run).
@@ -517,11 +554,15 @@ const Presenter = (() => {
     const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
     const aiPct = pct(ai.length, runs.length), checkPct = pct(passed, checks.length);
     const tone = (v) => (v === 100 ? 'good' : v >= 80 ? 'warn' : 'bad');
+    const ops = BP.opsMetrics(runs);
+    histPanel.querySelector('.pr-hist-stats').classList.add('six');
     histPanel.querySelector('.pr-hist-stats').innerHTML = `
       <div><b class="${runs.length ? tone(aiPct) : ''}">${runs.length ? aiPct + '%' : '–'}</b><span>AI used</span></div>
       <div title="Automatic checks passed"><b class="${checks.length ? tone(checkPct) : ''}">${checks.length ? checkPct + '%' : '–'}</b><span>Checks</span></div>
       <div title="Average AI latency"><b>${lat.length ? fmtMs(Math.round(lat.reduce((a, b) => a + b, 0) / lat.length)) : '–'}</b><span>Latency</span></div>
-      <div><b>${runs.length ? fmtCost(cost) || '$0' : '–'}</b><span>Est. cost</span></div>`;
+      <div><b>${runs.length ? fmtCost(cost) || '$0' : '–'}</b><span>Est. cost</span></div>
+      <div title="95th percentile AI latency (Worker round trip)"><b>${ops.p95LatencyMs != null ? fmtMs(ops.p95LatencyMs) : '–'}</b><span>p95 latency</span></div>
+      <div title="Timeouts / requests to the Worker"><b class="${ops.requests ? (ops.timeoutRate ? 'bad' : 'good') : ''}">${fmtPct(ops.timeoutRate)}</b><span>Timeout rate</span></div>`;
 
     histList.innerHTML = runs.length ? runs.map((r) => {
       const res = r.result;
@@ -575,13 +616,76 @@ const Presenter = (() => {
   }, true);
 
   function exportHistory() {
-    const data = { exportedAt: new Date().toISOString(), promptVersion: BP.PROMPT_VERSION, systemPrompt: BP.SYSTEM_PROMPT, runs: BP.getHistory() };
+    const data = { exportedAt: new Date().toISOString(), ...evalMeta(), systemPrompt: BP.SYSTEM_PROMPT, runs: BP.getHistory() };
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
     a.download = `be-prepared-history-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
+
+  /* ---------- product metrics (lib/analytics.js) ---------- */
+  const fmtPct = (r) => (r == null ? '–' : `${Math.round(r * 100)}%`);
+  const evalMeta = () => ({
+    promptVersion: BP.PROMPT_VERSION, safetyRulesVersion: BP.SAFETY_RULES_VERSION, testDataVersion: TEST_DATA_VERSION,
+    model: (BP.getHistory().slice().reverse().find((r) => r.model) || {}).model || null,
+  });
+  const metricsPanel = el.querySelector('[data-panel="metrics"]');
+  let metricsDate = null;
+  const FUNNEL = [['opens', 'Weather opens'], ['impressions', 'Card impressions'], ['views', 'Advice views'], ['checkins', 'Check-ins'], ['confirmed', 'Confirmed (Both)']];
+  function renderMetrics() {
+    if (view !== 'metrics') return;
+    const events = BP.getAnalytics();
+    const m = BP.computeMetrics(events, { date: metricsDate });
+    const today = BP.localDateOf();
+    const dates = m.dates.includes(today) ? m.dates : [today, ...m.dates];
+    const sel = metricsPanel.querySelector('[data-metrics-date]');
+    sel.innerHTML = dates.map((d) => `<option value="${esc(d)}" ${d === (m.date || today) ? 'selected' : ''}>${esc(d)}${d === today ? ' (today)' : ''}</option>`).join('');
+
+    const max = Math.max(1, ...FUNNEL.map(([k]) => m.funnel[k]));
+    metricsPanel.querySelector('.pr-funnel').innerHTML = FUNNEL.map(([k, label]) => `
+      <li><span class="pr-fn-label">${label}</span><span class="pr-fn-bar"><i style="width:${(m.funnel[k] / max) * 100}%"></i></span><b>${m.funnel[k]}</b></li>`).join('');
+
+    const dr = m.drivers;
+    metricsPanel.querySelector('.pr-ns-value').textContent = m.northStar;
+    metricsPanel.querySelector('.pr-ns-drivers').textContent = dr.viewers
+      ? `${plural(dr.viewers, 'advice viewer')} × ${fmtPct(dr.checkinCoverage)} check-in coverage × ${fmtPct(dr.positiveShare)} positive share = ${m.northStar}`
+      : 'No advice views on this day yet. Open Weather and keep the Be Prepared card on screen for 2 seconds.';
+
+    const k = m.kpis;
+    metricsPanel.querySelector('.pr-kpis').innerHTML = `
+      <div title="Advice-view days with any check-in reply / advice-view days"><b>${fmtPct(k.feedbackCoverage)}</b><span>Feedback coverage</span></div>
+      <div title="Advice-view days answered “Both” / advice-view days"><b>${fmtPct(k.confirmedUseRate)}</b><span>Confirmed use</span></div>
+      <div title="Advice-view days with a “Not right?” override / advice-view days"><b>${fmtPct(k.overrideRate)}</b><span>Override rate</span></div>
+      <div title="Comfort ratings / comfort prompts shown (per user per day)"><b>${fmtPct(k.comfortFeedbackRate)}</b><span>Comfort feedback</span></div>
+      <div title="Advice views whose advice included a calendar event"><b>${fmtPct(k.calendarShare)}</b><span>Uses calendar</span></div>
+      <div title="Distinct user-days with an advice view"><b>${k.adviceViewDays}</b><span>View days</span></div>`;
+
+    const ops = BP.opsMetrics(BP.getHistory());
+    metricsPanel.querySelector('.pr-ops').innerHTML = `
+      <div title="95th percentile from request start to the card showing the result"><b>${ops.p95VisibleMs != null ? fmtMs(ops.p95VisibleMs) : '–'}</b><span>p95 to visible</span></div>
+      <div title="Timeouts / requests to the Worker (${ops.requests})"><b>${fmtPct(ops.timeoutRate)}</b><span>Timeout rate</span></div>
+      <div title="AI cost / AI (non-fallback) briefings delivered (${ops.usable})"><b>${ops.costPerUsable != null ? fmtCost(ops.costPerUsable) || '$0' : '–'}</b><span>Cost / usable</span></div>`;
+    metricsPanel.querySelector('.pr-metrics-count').textContent = `${plural(events.length, 'event')} logged · ${plural(ops.requests, 'request')}`;
+  }
+  metricsPanel.querySelector('[data-metrics-date]').addEventListener('change', (e) => { metricsDate = e.target.value; renderMetrics(); });
+
+  function exportMetrics() {
+    const events = BP.getAnalytics();
+    const data = {
+      exportedAt: new Date().toISOString(), ...evalMeta(),
+      metricsByDate: BP.metricDates(events).map((d) => BP.computeMetrics(events, { date: d })),
+      ops: BP.opsMetrics(BP.getHistory()),
+      events,
+    };
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+    a.download = `be-prepared-metrics-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  document.addEventListener('bp:analytics', renderMetrics);
+  document.addEventListener('bp:history', renderMetrics);
 
   document.addEventListener('bp:history', renderHistory);
 

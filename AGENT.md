@@ -47,7 +47,7 @@ open index.html          # macOS; or open the file in any browser
 
 ## 3. Architecture
 
-Plain HTML/CSS/JS, no framework. Scripts load in this order: `icons.js` → `data.js` → `config.js` → `lib/presets.js` → `lib/comfort.js` → `lib/storage.js` → `lib/rules.js` → `lib/layers.js` → `lib/suggest.js` → `lib/history.js` → `lib/timeline.js` → `scenarios.js` → `state.js` → `app.js` → `shell.js` → `calendar.js` → `presenter.js` → `briefing.js` → `activity.js`. They are classic scripts sharing globals, not ES modules.
+Plain HTML/CSS/JS, no framework. Scripts load in this order: `icons.js` → `data.js` → `config.js` → `lib/presets.js` → `lib/comfort.js` → `lib/storage.js` → `lib/rules.js` → `lib/layers.js` → `lib/suggest.js` → `lib/history.js` → `lib/analytics.js` → `lib/timeline.js` → `scenarios.js` → `state.js` → `app.js` → `shell.js` → `calendar.js` → `presenter.js` → `briefing.js` → `activity.js` → `tracking.js`. They are classic scripts sharing globals, not ES modules.
 
 The demo is a whole phone: **lock screen → home screen → Weather or Calendar app**. Each is a `<section class="screen" data-screen="…">` inside `.device`; `Shell.go(name)` shows one. On desktop a **presenter panel** sits beside the phone.
 
@@ -60,7 +60,7 @@ The demo is a whole phone: **lock screen → home screen → Weather or Calendar
 | `state.js` | UI glue over `BP`. `State.get()` → `{scenarioId, calendarAccess, clockMin, dismissed, prefs, onboarded, events, feedback}` (prefs/events/feedback read from `BP`). Mutators (`saveOnboarding`, `setPrefs`, `addFeedback`, `addEvent`, `removeEvent`, `setCalendarAccess`, `dismiss`, `reset`) call `BP` then notify `State.subscribe()` listeners. Demo-only bits (`scenarioId`, `calendarAccess`, `clockMin`, `dismissed`) live in `bp.demo.v1`. **Clock:** `simMin()`, `dayStartMin()`, `setClock(min)` (emits `{clock:{from,to}}`), `dayKeysteps()`; `CITIES[0] = BP.shiftCity(scenarioBaseCity(), simMin())`. `eventWindowFull(ev)` and `rateEvent(eventId, rating)` (feedback measured against the conditions *during* the event). `loadScenario(id)` resets the clock. **`briefingContext()` = the exact object sent to the LLM.** |
 | `shell.js` | `Shell.go(name)`; lock screen (time, date, Be Prepared notification; drag up or click to unlock; tap notification → Weather); home screen icons; home indicator and Esc → home; status-bar clock; first-run onboarding sheet in Weather: 4 one-tap steps → `BP.saveOnboarding({calibration, clothingWeight, sunSensitive})` (calibrated against current feels-like), then calendar permission. Fires a `screenchange` event on `document`. |
 | `calendar.js` | Calendar app: day timeline for today from `BP` events, now-line, add/edit/delete sheet with Location, optional City, Indoor / Outdoor / Not sure. `Calendar.openEditor(ev, { focus: 'location' })` is used by the card's **Add location** button. |
-| `presenter.js` | Desktop-only panel. Tabs: Demo controls / AI history (run-count badge). **Demo controls**, top to bottom:
+| `presenter.js` | Desktop-only panel. Tabs: Demo controls / AI history (run-count badge) / Metrics. **Demo controls**, top to bottom:
   - Scenario.
   - **Time of day:** current simulated time + today's real date, Start / **Next** (fast-forward to the next key moment), and the list of key moments (click to jump).
   - **Comfort offset** card (big number + plain-English baseline). **Click → Calibration history**.
@@ -73,7 +73,11 @@ The demo is a whole phone: **lock screen → home screen → Weather or Calendar
   - stats: offset now, baseline, feedback, ratings that moved it;
   - every data point, newest first, with the data (feels-like, clothing, UV), what the model predicted, and the step plus the offset after it;
   - the onboarding baseline at the bottom (raw shift, cap).
-  **AI history** view: unchanged. Open by default at ≥1100px wide; hidden ≤520px. |
+  **AI history** view: unchanged, plus p95 latency and timeout rate in the summary.
+  **Metrics** view: see "Product analytics". Open by default at ≥1100px wide; hidden ≤520px. |
+| `lib/analytics.js` | **Product analytics** (UMD): the event log (`bp.analytics.v1`, append-only, last 2000, reads never throw), `track` / `trackOnce`, and the pure metric math: `computeMetrics` (funnel, North Star + drivers, KPIs), `opsMetrics`, `p95`. |
+| `tracking.js` | Browser glue for analytics: `weather_open`, card impression / advice view (visibility polled every 250 ms), shared fields; `Tracking.log` / `Tracking.logOnce` used by `activity.js` and `briefing.js`. Fires `bp:analytics`. |
+| `tests/analytics.test.js` | 11 tests: log cap and never-throw, `trackOnce`, dedupe per user per day, late reply attribution, North Star drivers, KPIs, empty log, p95, ops, eval metadata on runs. |
 | `icons.js` | `WEATHER_ICONS` (cloud, sun, partly, moon, moon-cloud, rain), `UI_ICONS` (UI and section-label glyphs, plus `layers`, `umbrella`, `sunscreen`, `sparkle`), and `PREP_ICONS`, which maps every preset `icon` key (`alert`, `sun`, `heat`, `cold`, `snow`, `ice`, `layers`, `rain`, `wind`, `water`, `air`, `sparkles`) to an SVG. All drawn from scratch as inline SVG. |
 | `data.js` | `makeCity(spec)` builds the data shape; `CITIES` array (Los Angeles = real values from screenshots, plus 6 generated cities; Cupertino has midday showers so a Cupertino event demos a city-named tile); `THEMES`; `DEFAULT_PREP`. |
 | `app.js` | Renders everything from `CITIES` with template strings, then wires up the interactions. `alertBannerHTML(c)` renders the official alert banner(s) above the card; `prepCard(c)` renders the Be Prepared card states (current-location page only); `renderPrepCard()` re-renders just that card; `esc()` HTML-escapes AI text. |
@@ -332,14 +336,15 @@ Only the current-location page (index 0) shows the card.
   - **Regenerate** (`Briefing.regenerate()`) skips the cache, makes a fresh call, and replaces the entry on success.
 - A newer run aborts the older in-flight request.
 
-**Presenter.** The tabs at the top switch between **Demo controls** and **AI history**.
+**Presenter.** The tabs at the top switch between **Demo controls**, **AI history** and **Metrics**.
 - "Input sent to the AI" (collapsed by default) shows the exact user message, including `safetyTiles`.
 - The "AI briefing" section has a **Regenerate** button (spins and is disabled while a call is running) and shows "cached HH:MM" in its meta line when the result came from the cache.
 - **AI history** (`bp.history.v1`, last 100 runs, oldest dropped):
   - Recording: every real run is recorded, both AI and fallback, auto or regenerate. Cache hits are not recorded, since nothing new ran.
-  - Summary stats: AI-used %, checks-passed %, average AI latency, estimated cost.
+  - Summary stats: AI-used %, checks-passed %, average AI latency, estimated cost, **p95 AI latency**, **timeout rate** (timeouts / Worker requests).
+  - **Eval metadata** on every run: `model` (from the Worker response), `promptVersion`, `safetyRulesVersion` (`BP.SAFETY_RULES_VERSION` in `lib/rules.js`), `testDataVersion` (`TEST_DATA_VERSION` in `scenarios.js`), and `visibleMs` (request start → card rendered with the result). Bump `SAFETY_RULES_VERSION` on any rule or threshold change and `TEST_DATA_VERSION` on any scenario change.
   - Each run opens to show its checks, output (tiles tagged rule / AI), raw model text, and the exact input.
-  - **Export JSON** downloads `{ exportedAt, promptVersion, systemPrompt, runs }` for eval scripts.
+  - **Export JSON** downloads `{ exportedAt, promptVersion, safetyRulesVersion, testDataVersion, model, systemPrompt, runs }` for eval scripts.
   - **Clear history** asks for confirmation; **Clear cache** doesn't.
   - History survives reloads and **Reset demo**.
 - **Per-run checks** (`evaluateRun`) are derived from the PRD rules. This is **not a full eval set**:
@@ -379,6 +384,7 @@ Only the current-location page (index 0) shows the card.
   | `briefing` | Scenario start time | Morning briefing notification |
   | `event_start` | An **outdoor or not-sure** event begins (not if already running at the start) | Live Activity |
   | `checkin` | That event ends | Feedback check-in |
+  | `daily_checkin` | 20:00, or the end of the last calendar event if later (`BP.dailyCheckinAt`, capped 23:59) | "Did today's advice help?" (lock card / banner) |
 
   - Indoor events and calendar access off: no event moments. At the same minute, a check-in sorts before the next start.
   - **Only the time of day moves.** Every date shown (lock screen, Calendar, the panel, the 10-day list) is the real today.
@@ -391,6 +397,30 @@ Only the current-location page (index 0) shows the card.
   - Cards can be dismissed (`State.dismiss('checkin:<id>')`).
   - If the clock hits a key moment while you're **inside an app**, the same card slides down as a **banner** (6 s, or 12 s for check-ins). Banners close when the lock screen opens.
   - Lock-screen buttons don't trigger unlock (`shell.js` ignores pointerdown on `.la button`).
+- **Daily check-in** (`activity.js`): from the `daily_checkin` moment on, a lock card (and an in-app banner when the moment fires inside an app): "Did today's advice help?" with **Helped me choose layers** / **Matched how it felt** / **Both** / **Neither**. Dismissible (`daily:<date>`). The reply goes **only** to the analytics log (`checkin_reply`, `extra.answer` = `layers|matched|both|neither`, `extra.forDate`); it never touches the comfort offset. "Both" is the confirmed-value signal. Once answered, the card shows a thank-you (read back from the log).
+- **"Not right?" override** (Be Prepared card footer; `overrideUI` in `app.js`, handlers in `briefing.js`): opens **Too warm for me** / **Too cold for me** / **My plans are wrong** / **Dismiss**. Every choice logs `override` (`extra.choice`) and shows "Thanks, noted." until the scenario changes. The two comfort choices also record normal comfort feedback via `State.addFeedback` (`too_hot` / `too_cold`); "My plans are wrong" opens Calendar.
+
+### Product analytics (`lib/analytics.js`, `tracking.js`, presenter **Metrics** tab)
+- **Log:** `bp.analytics.v1`, append-only, last `ANALYTICS_MAX` = 2000, reads never throw. Anonymous per-browser `userId` in `bp.analytics.uid.v1`. Survives **Reset demo** (like AI history); **Clear metrics** wipes it.
+- **Event:** `{ type, at, localDate (YYYY-MM-DD of the simulated day = the real today), userId, scenarioId, usedCalendar (advice included ≥ 1 upcoming event), promptVersion, source ("ai"|"fallback"), extra }`.
+
+  | Type | Logged when |
+  |---|---|
+  | `weather_open` | Weather opens (top of the funnel) |
+  | `card_impression` | The ready Be Prepared card goes from 0 to > 0% visible (page 0, Weather on screen) |
+  | `advice_view` | Card ≥ 50% visible for 2 s; once per local date |
+  | `checkin_shown` | Daily check-in shown on the lock screen or as a banner; once per date |
+  | `checkin_reply` | Daily check-in answered (`answer`, `forDate`) |
+  | `comfort_prompt_shown` | Post-event comfort check-in shown; once per event per date |
+  | `comfort_tap` | A comfort rating tapped on it |
+  | `override` | A "Not right?" choice |
+- **Counting rule:** every metric counts **each user once per step per local date**. A `checkin_reply` counts for `extra.forDate` (late replies go to the day they're about).
+- **Funnel** (selected date): Weather opens → card impressions → advice views → check-ins → confirmed (Both). Raw distinct users per step.
+- **North Star** = users who viewed advice **and** answered "Both" that day. **Drivers** are nested so they multiply to it: advice viewers × check-in coverage (viewers who replied / viewers) × positive share (Both / repliers).
+- **KPIs** (all user-days in the log; denominators are advice-view user-days unless noted): feedback coverage (with any reply), confirmed use rate (with "Both"), human override rate (with an override), comfort feedback rate (comfort taps / comfort prompts shown, per user-day), calendar share (advice views with `usedCalendar`).
+- **Ops** (from AI history runs, `opsMetrics`): p95 request-to-visible (`visibleMs`, nearest-rank), timeout rate (timeouts / runs that called the Worker; "no URL" fallbacks aren't requests), cost per usable task (all estimated AI cost / AI (non-fallback) runs; cache hits aren't counted).
+- **Export metrics JSON:** `{ exportedAt, promptVersion, safetyRulesVersion, testDataVersion, model, metricsByDate[], ops, events }`.
+- Note: `visibleMs` is measured with `performance.now()`. Chrome's headless `--virtual-time-budget` doesn't count network time, so it reads ~10 ms there. Measure it in a real browser (verified ~1.6 s live).
 - **Demo state:** survives refresh (localStorage), including the simulated time, but the phone always starts on the lock screen. Switching scenario resets the clock to that scenario's start and clears dismissed cards. "Reset demo" clears it all.
 
 ### Key layout numbers (in points, matched to the screenshots)
@@ -426,6 +456,7 @@ Only the current-location page (index 0) shows the card.
 - 5 demo scenarios (cold commute + warm afternoon [default, profile runs cold], typical LA day, beach + heat advisory, rainy commute, ambiguous events) and a presenter panel: profile controls, simulated feedback (shows `offsetF` learning), live `briefingContext()`.
 - **Suggest Worker** (`worker/`): locked-down Anthropic proxy with 18 passing tests. Deployed. Repo changes are pending redeploy (see the Worker section).
 - **Be Prepared pipeline:** event-window payload, safety rules, prompt v1, validation + unit-aware number check, merge, fallback, card states, clarification flow, presenter "What the AI returned". 32 pipeline tests. Verified end-to-end in headless Chrome against the live Worker, both AI and fallback paths.
+- **Product analytics:** funnel log (`lib/analytics.js`), daily "Did today's advice help?" check-in, "Not right?" override, presenter Metrics tab (funnel, North Star + drivers, KPIs, ops), eval metadata (model, prompt, safety rules and test data versions) on every AI run and export.
 - **Robustness:** missing event location prompt, per-event city forecasts (or an honest "no forecast" line), stale-forecast notice + presenter toggle, humid-heat water rule, prompt v2 with injection hardening and safety wording guards.
 - **Layer changes:** "shed / add a layer" tile with times from the personal feels-like swing, threshold learned from feedback (6–14°F), shown in the presenter.
 - **Official alert banner** above Be Prepared (plus lock-screen mirror), independent of profile/AI; no duplicate alert tile, no freed-slot loss.
@@ -475,6 +506,11 @@ Only the current-location page (index 0) shows the card.
 | 2026-11-29 | Post-event check-in is a Live Activity (lock screen + Dynamic Island) that turns into the rating prompt, plus an in-app banner | Matches iOS patterns; rating right after the event gives feedback measured against the conditions *during* it. |
 | 2026-11-29 | Simulated time never changes the date | Requested: dates always show the real today. |
 | 2026-11-29 | Comfort offset is its own top block with Calibration history; User profile collapses after onboarding | Feedback changes the offset, so the offset (and why) is the important readout; profile answers are set-once. |
+| 2026-11-29 | Analytics in its own log (`bp.analytics.v1`), separate from feedback; daily check-in replies live only there | The PRD funnel is measurement, not personalization: "Did today's advice help?" must not move the comfort offset. Kept like AI history (survives Reset). |
+| 2026-11-29 | Metrics count each user once per step per local date; replies count for the day they're about | Matches the PRD definitions and keeps repeated events (impressions on every re-render) from inflating rates. |
+| 2026-11-29 | North Star requires an advice view that day; drivers nested | So viewers × coverage × positive share equals the North Star exactly. |
+| 2026-11-29 | Card visibility is polled (250 ms), not an IntersectionObserver | The card element is replaced on every re-render, and its visibility depends on the scaled phone, the horizontal pages and the active screen. |
+| 2026-11-29 | `SAFETY_RULES_VERSION` / `TEST_DATA_VERSION` start at `r1` / `td1` | Versioning starts now; earlier changes are in the changelog. Recorded on every run so eval results compare like with like. |
 | 2026-11-29 | Event `city` picks the forecast; unknown places get `forecastAvailable: false` and no rules | Advice for an event elsewhere must use that place's weather or say there's none. Substituting the home forecast would look precise and be wrong. |
 | 2026-11-29 | Missing location → deterministic "Where is …?" prompt; the event keeps general (home) advice | Reuses the clarification look. Not asking the AI to guess where it is. |
 | 2026-11-29 | Card notices (stale, location, no forecast) are computed from the payload, not the AI | They must show even on fallback and cache hits, and can't be talked away by the model. |
@@ -493,6 +529,14 @@ Only the current-location page (index 0) shows the card.
 
 ## 7. Changelog
 Newest first. Format: `YYYY-MM-DD — who/where — what changed`.
+
+- 2026-11-29 — Claude Code (Mac) — Product analytics + Metrics tab:
+  - New `lib/analytics.js`, `tracking.js`, `tests/analytics.test.js` (11). Loaded in `index.html`.
+  - `lib/timeline.js`: `daily_checkin` keystep, `dailyCheckinAt`. `activity.js`: daily check-in card/banner, logs comfort prompts/taps and check-ins.
+  - `app.js` / `briefing.js`: "Not right?" override; `BP.lastResult.usedCalendar`; runs recorded after the card renders with `visibleMs`, model and versions. `lib/suggest.js` passes `model`. `lib/history.js` stores the eval metadata.
+  - `lib/rules.js`: `SAFETY_RULES_VERSION = 'r1'`. `scenarios.js`: `TEST_DATA_VERSION = 'td1'`.
+  - Presenter: Metrics tab (funnel by date, North Star + drivers, KPIs, ops, Export metrics JSON, Clear metrics), p95 + timeout rate in AI history, versions in Export JSON, tab icons hidden so three tabs fit.
+  - 130 tests + 18 worker passing. Verified over http with the live Worker: full funnel to "Both", override, daily check-in on lock and banner; `visibleMs` checked in real time (1636 ms vs 1453 ms Worker latency).
 
 - 2026-11-29 — Claude Code (Mac) — Missing location, event cities, stale forecast, humidity, injection hardening:
   - `state.js`: `eventCity()`, `forecastTools()`, rewritten `briefingContext()` (event `city`, `locationMissing`, `forecast` status, `dewPoint`), `eventWindowFull` per city, `simNowMs`, `setStaleForecast`.

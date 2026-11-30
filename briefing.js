@@ -33,7 +33,7 @@ const Briefing = (() => {
 
   function apply(result, key, meta = {}) {
     lastKey = key;
-    BP.lastResult = { ...result, cached: !!meta.cachedAt, cachedAt: meta.cachedAt || null, at: new Date().toISOString() };
+    BP.lastResult = { ...result, cached: !!meta.cachedAt, cachedAt: meta.cachedAt || null, usedCalendar: !!meta.usedCalendar, at: new Date().toISOString() };
     // Remember (per simulated day) that a layers tile was shown, so feedback can record it.
     if ((result.tiles || []).some((t) => t.type === 'layers') && !State.get().layersShown) State.setDemo({ layersShown: true }, { silent: true });
     show({
@@ -56,11 +56,13 @@ const Briefing = (() => {
     notices = BP.briefingNotices(payload);
     const userMessage = BP.buildUserMessage(payload, ruleTiles);
     const key = BP.cacheKey(BP.CACHE_VERSION, userMessage);
+    // Advice "used calendar context" when it included at least one upcoming event.
+    const usedCalendar = !!(payload.profile.calendarAccess && payload.events.some((e) => !e.past));
 
     if (!opts.force) {
       if (key === lastKey && !inflight) return;                      // nothing that matters changed
       const hit = BP.cacheGet(key);
-      if (hit) { if (inflight) inflight.abort(); inflight = null; seq++; apply(hit.result, key, { cachedAt: hit.at }); return; }
+      if (hit) { if (inflight) inflight.abort(); inflight = null; seq++; apply(hit.result, key, { cachedAt: hit.at, usedCalendar }); return; }
     }
 
     if (inflight) inflight.abort();                                  // newest input wins
@@ -71,14 +73,19 @@ const Briefing = (() => {
     show(p && p.status === 'ready' ? { ...p, updating: true } : { status: 'loading' });
     document.dispatchEvent(new CustomEvent('bp:running', { detail: { force: !!opts.force } }));
 
+    const t0 = performance.now();                                    // request start (for request-to-visible latency)
     const result = await BP.runSuggest({ payload, ruleTiles, comfortTiles, url: url(), signal: ctrl.signal });
     if (mine !== seq) return;                                        // a newer run took over
     inflight = null;
     if (result.reason) console.info('[Be Prepared] fallback:', result.reason);
     if (result.source === 'ai') BP.cacheSet(key, result);            // fallbacks are never cached (they retry)
-    BP.recordRun({ input: BP.buildUserInput(payload, ruleTiles), result, trigger: opts.force ? 'regenerate' : 'auto', ...scenario() });
+    apply(result, key, { usedCalendar });                            // renders the card synchronously
+    const visibleMs = Math.round(performance.now() - t0);
+    BP.recordRun({
+      input: BP.buildUserInput(payload, ruleTiles), result, trigger: opts.force ? 'regenerate' : 'auto', ...scenario(),
+      visibleMs, safetyRulesVersion: BP.SAFETY_RULES_VERSION, testDataVersion: TEST_DATA_VERSION,
+    });
     document.dispatchEvent(new CustomEvent('bp:history'));
-    apply(result, key);
   }
 
   function schedule(delay = DEBOUNCE_MS) {
@@ -107,7 +114,24 @@ const Briefing = (() => {
     setTimeout(() => Calendar.openEditor(ev, { focus: 'location' }), 350);
   });
 
-  State.subscribe(() => schedule());
+  // "Not right?" → choices → log `override`. Comfort choices also record normal comfort feedback.
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('.prep [data-override-open]')) { overrideUI = 'open'; renderPrepCard(); return; }
+    const b = e.target.closest('.prep [data-override]');
+    if (!b) return;
+    const choice = b.dataset.override;
+    if (typeof Tracking !== 'undefined') Tracking.log('override', { choice });
+    overrideUI = 'done';
+    renderPrepCard();
+    if (choice === 'too_warm') State.addFeedback({ rating: 'too_hot' });
+    else if (choice === 'too_cold') State.addFeedback({ rating: 'too_cold' });
+    else if (choice === 'plans') Shell.go('calendar');
+  });
+
+  State.subscribe((what) => {
+    if (what && (what.reset || (what.demo && what.demo.scenarioId))) overrideUI = 'closed'; // new day/scenario
+    schedule();
+  });
 
   // First paint: skeleton, then run right away (a cached answer shows instantly).
   show({ status: 'loading' });

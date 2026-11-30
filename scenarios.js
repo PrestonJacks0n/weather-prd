@@ -21,6 +21,10 @@
 // Alerts may carry an optional `url` (shown as a "Details" link on the alert banner).
 //
 // SCENARIOS[0] is the default (first run and Reset demo).
+//
+// TEST_DATA_VERSION: bump on ANY change to a scenario's forecast, events, alerts or profile. Recorded on
+// every AI history run and in exports, so eval results can be compared on the same data.
+const TEST_DATA_VERSION = 'td1';
 
 const SCENARIOS = [
   {
