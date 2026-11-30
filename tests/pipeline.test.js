@@ -111,7 +111,7 @@ test('worst window wins when several events trigger the same type', () => {
 test('summarizeWindow: hourly maxima, estimated feels-like, personal offset, daily fields', () => {
   const w = summarizeWindow({
     hours: [{ temp: 90, chanceOfRain: 10, gust: 12 }, { temp: 96, chanceOfRain: 30, gust: 18 }],
-    daily: { temp: 84, feelsLike: 88, uv: 10, humidity: 48, aqi: 58 },
+    daily: { temp: 84, feelsLike: 88, uv: 10, humidity: 48, dewPoint: 62, aqi: 58 },
     daylight: true, offsetF: 4, precipEarlier: 30,
   });
   assert.equal(w.source, 'hourly');
@@ -123,7 +123,9 @@ test('summarizeWindow: hourly maxima, estimated feels-like, personal offset, dai
   assert.equal(w.maxUV, 10);
   assert.equal(w.minHumidity, 48);
   assert.equal(w.aqi, 58);
-  assert.deepEqual(w.dailyFields, ['maxUV', 'minHumidity', 'aqi']);
+  assert.equal(w.maxHumidity, 48);
+  assert.equal(w.dewPoint, 62);
+  assert.deepEqual(w.dailyFields, ['maxUV', 'minHumidity', 'maxHumidity', 'dewPoint', 'aqi']);
 });
 
 test('summarizeWindow: daily source when no hourly data; UV 0 after dark', () => {
@@ -250,7 +252,7 @@ test('runSuggest: success → source ai, merged tiles, usage + latency, exact re
   const r = await run(fetchImpl);
   assert.equal(r.source, 'ai');
   assert.equal(r.reason, null);
-  assert.equal(r.promptVersion, 'v1');
+  assert.equal(r.promptVersion, 'v2');
   assert.equal(r.alertBanner, true);
   assert.deepEqual(r.tiles.map((t) => t.type), ['sun', 'heat', 'water']); // alert is the banner, so the AI water tile gets its slot
   assert.deepEqual(r.usage, { input_tokens: 900, output_tokens: 80 });
@@ -302,7 +304,7 @@ test('fallback headline: nothing needed vs some tiles (numbers come from the pay
 });
 
 test('system prompt is versioned and pins the response shape', () => {
-  assert.equal(S.PROMPT_VERSION, 'v1');
+  assert.equal(S.PROMPT_VERSION, 'v2');
   assert.match(S.SYSTEM_PROMPT, /^You are Be Prepared/);
   assert.match(S.SYSTEM_PROMPT, /"needs_clarification": null \| \{"eventId": string, "question": string\}\}$/);
 });

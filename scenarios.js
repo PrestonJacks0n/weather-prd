@@ -6,7 +6,10 @@
 // Los Angeles page built from the screenshots. Treat these values as "the feed":
 // the AI may only phrase advice from them, never invent new numbers.
 //
-// Event shape: { title, location, start: 'HH:MM', end: 'HH:MM', setting: 'indoor' | 'outdoor' | 'unknown' }
+// Event shape: { title, location, city?, start: 'HH:MM', end: 'HH:MM', setting: 'indoor' | 'outdoor' | 'unknown' }
+// `city` (optional): the city whose forecast applies. A city in CITIES uses that city's hourly data;
+// any other name means "no forecast there" (never the home forecast). '' or missing = home.
+// An empty `location` makes the card ask "Where is …?" and keep that event's advice general.
 // Times are 24h on today's date, matching the app's 24h clock.
 //
 // Optional `profile`: the onboarding answers this scenario's user gave, applied with
@@ -60,11 +63,12 @@ const SCENARIOS = [
   {
     id: 'la-today',
     label: 'Typical LA day',
-    desc: 'Mild, cloudy morning; outdoor walking tour 13:00–15:00',
+    desc: 'Mild, cloudy morning; outdoor walking tour 13:00–15:00; evening walk in a town with no forecast',
     city: null,
     events: [
       { title: 'Class', location: 'Anderson School', start: '10:00', end: '11:30', setting: 'indoor' },
       { title: 'Studio lot walking tour', location: 'Burbank', start: '13:00', end: '15:00', setting: 'outdoor' },
+      { title: 'Sunset pier walk', location: 'Stearns Wharf', city: 'Santa Barbara', start: '16:00', end: '17:00', setting: 'outdoor' },
       { title: 'Dinner with friends', location: 'Santa Monica', start: '19:00', end: '21:00', setting: 'unknown' },
     ],
   },
@@ -85,7 +89,7 @@ const SCENARIOS = [
       details: {
         uv: { value: 10, label: 'Very High', desc: 'Use sun protection 10:00-16:00.' },
         feels: { value: 88, desc: 'Humidity is making it feel warmer.' },
-        humidity: { value: 48, dew: 62 },
+        humidity: { value: 48, dew: 66 },
         aqi: { value: 58, label: 'Moderate', desc: 'Air quality index is 58, which is similar to yesterday at about this time.' },
         averages: { diff: 28, today: 96, avg: 68 },
         visibility: { value: '10 mi', desc: 'Perfectly clear view.' },
@@ -127,7 +131,7 @@ const SCENARIOS = [
   {
     id: 'ambiguous',
     label: 'Ambiguous events',
-    desc: 'Sunny, UV 6. Events with no indoor/outdoor info, so the AI should ask, not guess',
+    desc: 'Sunny, UV 6. Events with no indoor/outdoor info or no location, plus one in Cupertino',
     city: {
       name: 'Los Angeles', kind: 'clear', seed: 52,
       temp: 63, condition: 'Sunny', hi: 74, lo: 56, nowHour: 8, nowMinute: 20, wind: 4,
@@ -141,7 +145,9 @@ const SCENARIOS = [
     },
     events: [
       { title: 'Coffee with Sam', location: 'Sunset Blvd', start: '10:00', end: '11:00', setting: 'unknown' },
+      { title: 'Campus tour', location: 'Apple Park Visitor Center', city: 'Cupertino', start: '12:00', end: '13:00', setting: 'outdoor' },
       { title: 'Study group', location: 'Library', start: '14:00', end: '16:00', setting: 'indoor' },
+      { title: 'Soccer practice', location: '', start: '17:00', end: '18:30', setting: 'outdoor' },
       { title: 'Birthday party', location: 'Westwood', start: '20:00', end: '23:00', setting: 'unknown' },
     ],
   },

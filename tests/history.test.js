@@ -110,7 +110,7 @@ test('checks: fallback fails ai_output with the reason; missing safety tile fail
 });
 
 test('checks: safety tile cut only by the 3-tile cap is a warning', () => {
-  const four = input({ safetyTiles: ['alert', 'sun', 'heat', 'wind'].map((type) => ({ type, detail: type })) });
+  const four = input({ safetyTiles: ['alert', 'sun', 'heat', 'air'].map((type) => ({ type, detail: type })) });
   const tiles = ['alert', 'sun', 'heat'].map((type) => ({ type, detail: type, source: 'rule' }));
   assert.equal(status(H.evaluateRun(four, aiResult({ tiles })), 'safety_kept'), 'warn');
 });

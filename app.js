@@ -161,6 +161,25 @@ function alertBannerHTML(c) {
     </div>`).join('')}</div>`;
 }
 
+// Deterministic lines from BP.briefingNotices (never from the AI): stale forecast, missing event
+// location (+ Add location → Calendar editor), events in a place we have no forecast for.
+const STALE_TEXT = {
+  old: (n) => `Forecast may be out of date${n.updatedAt ? ` (updated ${n.updatedAt})` : ''}.`,
+  no_hourly: () => 'Hourly forecast is missing, so this may be out of date.',
+  unknown_age: () => 'Forecast may be out of date.',
+};
+const staleHTML = (n) => (n && n.stale
+  ? `<p class="prep-stale">${UI_ICONS.alertFill}<span>${esc((STALE_TEXT[n.stale.reason] || STALE_TEXT.unknown_age)(n.stale))}</span></p>` : '');
+function noticesHTML(n) {
+  if (!n) return '';
+  const loc = n.locationAsk ? `<div class="prep-loc">
+      <p><b>${esc(n.locationAsk.question)}</b> Advice for it is general for today.</p>
+      <div class="prep-ask"><button data-add-location data-event="${esc(n.locationAsk.eventId)}">Add location</button></div>
+    </div>` : '';
+  const nf = (n.noForecast || []).map((x) => `<p class="prep-note">No forecast for ${esc(x.place)} yet, advice is for ${esc(n.home)}.</p>`).join('');
+  return loc + nf;
+}
+
 function prepCard(c) {
   const p = c.prep || {};
   if (p.status !== 'ready') {
@@ -174,12 +193,14 @@ function prepCard(c) {
   const tiles = p.tiles || [];
   return `<div class="card pad prep ${p.updating ? 'is-updating' : ''}" aria-busy="${p.updating ? 'true' : 'false'}">
     ${label('sparkle', p.updating ? 'Be Prepared · Updating…' : 'Be Prepared')}
+    ${staleHTML(p.notices)}
     <p class="prep-head">${esc(nc ? nc.question : p.headline)}</p>
     ${nc ? `<div class="prep-ask">
       <button data-clarify="indoor" data-event="${esc(nc.eventId)}">Indoors</button>
       <button data-clarify="outdoor" data-event="${esc(nc.eventId)}">Outdoors</button>
     </div>` : ''}
     ${tiles.length ? `<div class="prep-items" style="--n:${tiles.length}">${tiles.map(prepTileHTML).join('')}</div>` : ''}
+    ${noticesHTML(p.notices)}
     ${p.source === 'fallback' ? '<p class="prep-note">Basic forecast advice</p>' : ''}
   </div>`;
 }

@@ -51,7 +51,7 @@ const Calendar = (() => {
       html += `<button class="ev ${e.setting} ${past ? 'past' : ''}" data-id="${e.id}"
         style="top:${(s / 60) * HOUR_H}px;height:${Math.max(24, ((en - s) / 60) * HOUR_H - 2)}px">
         <b>${esc(e.title)}</b>
-        <span>${esc(e.start)}–${esc(e.end)}${e.location ? ' · ' + esc(e.location) : ''}</span>
+        <span>${esc(e.start)}–${esc(e.end)}${e.location ? ' · ' + esc(e.location) : ''}${e.city ? ' · ' + esc(e.city) : ''}</span>
         <i class="tag">${SETTINGS[e.setting] || 'Not sure'}</i>
       </button>`;
     }
@@ -64,7 +64,8 @@ const Calendar = (() => {
   }
 
   /* ---------- add / edit sheet ---------- */
-  function openEditor(ev) {
+  /** @param {object|null} ev  event to edit (null = new)  @param {{focus?: 'location'}} [opts] */
+  function openEditor(ev, opts = {}) {
     const isNew = !ev;
     const nextHour = pad2(Math.min(22, CITIES[0].nowHour + 1));
     const e = ev || { title: '', location: '', start: `${nextHour}:00`, end: `${pad2(+nextHour + 1)}:00`, setting: 'unknown' };
@@ -78,6 +79,7 @@ const Calendar = (() => {
         <div class="field-group">
           <input name="title" placeholder="Title" value="${esc(e.title)}" required maxlength="60" />
           <input name="location" placeholder="Location" value="${esc(e.location)}" maxlength="60" />
+          <input name="city" placeholder="City (if not here)" value="${esc(e.city || '')}" maxlength="40" />
         </div>
         <div class="field-group">
           <label>Starts <input type="time" name="start" value="${esc(e.start)}" required /></label>
@@ -93,7 +95,7 @@ const Calendar = (() => {
       </form>`;
     sheet.dataset.id = isNew ? '' : e.id;
     sheet.classList.add('open');
-    if (isNew) setTimeout(() => sheet.querySelector('[name=title]').focus(), 300);
+    if (isNew || opts.focus) setTimeout(() => sheet.querySelector(`[name=${opts.focus || 'title'}]`).focus(), 300);
   }
   const closeEditor = () => sheet.classList.remove('open');
 
@@ -102,7 +104,7 @@ const Calendar = (() => {
     const f = new FormData(evt.target);
     let start = f.get('start'), end = f.get('end');
     if (toMin(end) <= toMin(start)) end = `${pad2(Math.min(23, +start.slice(0, 2) + 1))}:${start.slice(3)}`;
-    const data = { title: f.get('title').trim(), location: f.get('location').trim(), start, end, setting: f.get('setting') || 'unknown' };
+    const data = { title: f.get('title').trim(), location: f.get('location').trim(), city: f.get('city').trim(), start, end, setting: f.get('setting') || 'unknown' };
     const id = sheet.dataset.id;
     State.addEvent(id ? { id, ...data } : data); // BP.addEvent: same id replaces, no id = new
     closeEditor();

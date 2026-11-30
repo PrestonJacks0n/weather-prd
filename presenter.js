@@ -107,6 +107,7 @@ const Presenter = (() => {
           <div class="pr-switches">
             <label class="pr-switch"><span>Sunburns easily<small class="pr-sun-lock" hidden>${ico('lock')}Locked after a burn</small></span><input type="checkbox" role="switch" data-sun /></label>
             <label class="pr-switch"><span>Calendar access</span><input type="checkbox" role="switch" data-cal /></label>
+            <label class="pr-switch"><span>Simulate stale forecast<small>Last fetch 4 h before the simulated time</small></span><input type="checkbox" role="switch" data-stale /></label>
           </div>
           <button class="pr-link" data-replay>${ico('refresh')}Replay onboarding</button>
         </div>
@@ -199,6 +200,7 @@ const Presenter = (() => {
     sun.disabled = burned;
     el.querySelector('.pr-sun-lock').hidden = !burned;
     el.querySelector('[data-cal]').checked = !!s.calendarAccess;
+    el.querySelector('[data-stale]').checked = !!s.staleForecast;
     const feelsNow = CITIES[0].details.feels.value;
     const calT = s.onboarded && p.calibrationTempF != null ? p.calibrationTempF : null;
     el.querySelector('.pr-felt-label').textContent = calT != null ? `Felt at ${calT}°F` : `Felt at ${feelsNow}°F (now)`;
@@ -404,6 +406,7 @@ const Presenter = (() => {
     else if (d.clothing) State.setPrefs({ clothingWeight: d.clothing, calibrationTempF: CITIES[0].details.feels.value, ...markOnboarded() });
     else if (t.hasAttribute('data-sun')) State.setPrefs({ sunSensitive: t.checked });
     else if (t.hasAttribute('data-cal')) State.setCalendarAccess(t.checked);
+    else if (t.hasAttribute('data-stale')) State.setStaleForecast(t.checked);
     else if (d.rating) State.addFeedback({ rating: d.rating });
     else if (d.time === 'start') setClock(dayStartMin());
     else if (d.time === 'next') { const n = BP.nextKeystep(dayKeysteps(), simMin()); if (n) setClock(n.at); }
@@ -448,6 +451,7 @@ const Presenter = (() => {
   };
   const outputHTML = (r) => `
     ${r.reason ? `<p class="pr-callout warn">${ico('warn')}<span>Fell back to rules: <b>${esc(r.reason)}</b></span></p>` : ''}
+    ${(r.overridden || []).includes('headline') ? `<p class="pr-callout warn">${ico('warn')}<span>AI headline softened a warning, so the template headline is shown.</span></p>` : ''}
     <p class="pr-ai-head">${esc(r.headline)}</p>
     ${r.tiles.length ? `<ul class="pr-tiles">${r.tiles.map(tileHTML).join('')}</ul>` : '<p class="pr-note">No tiles: nothing needed today.</p>'}
     ${r.needs_clarification ? `<p class="pr-callout ask">${ico('question')}<span>Asks about <code>${esc(r.needs_clarification.eventId)}</code>: ${esc(r.needs_clarification.question)}</span></p>` : ''}`;

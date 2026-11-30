@@ -53,6 +53,7 @@ const State = (() => {
         clockMin: demo.clockMin,                   // null = scenario start time
         dismissed: demo.dismissed || [],
         layersShown: !!demo.layersShown,           // a layers tile was shown on this simulated day
+        staleForecast: !!demo.staleForecast,       // presenter: pretend the forecast is 4 h old
         prefs,
         onboarded: prefs.onboardedAt !== null,
         events: BP.getEvents(),
@@ -67,6 +68,7 @@ const State = (() => {
     notify(what) { emit(what); },
     dismiss(id) { if (!demo.dismissed.includes(id)) this.setDemo({ dismissed: [...demo.dismissed, id] }); },
     setCalendarAccess(v) { this.setDemo({ calendarAccess: !!v }); },
+    setStaleForecast(v) { this.setDemo({ staleForecast: !!v }, { silent: true }); applyScenarioCity(); emit({ demo: { staleForecast: !!v } }); },
 
     /** answers: { clothingWeight, calibration, sunSensitive }. Calibrated against the current feels-like. */
     saveOnboarding(answers) { BP.saveOnboarding(answers, CITIES[0].details.feels.value); emit({ prefs: true }); },
@@ -102,12 +104,16 @@ function scenarioBaseCity() {
 }
 const dayStartMin = () => { const b = scenarioBaseCity(); return b.nowHour * 60 + b.nowMinute; };
 const simMin = () => { const m = State.get().clockMin; return m == null ? dayStartMin() : m; };
+/** The simulated moment as a timestamp: today's real date at the simulated time of day. */
+const simNowMs = () => { const t = new Date(); t.setHours(0, 0, 0, 0); return t.getTime() + simMin() * 60000; };
 
 // Put the scenario's forecast, shifted to the simulated time, in CITIES[0] (the "current location" page).
 function applyScenarioCity() {
   const prev = CITIES[0];
   const next = BP.shiftCity(scenarioBaseCity(), simMin());
   if (prev && prev.prep && prev.name === next.name) next.prep = prev.prep; // keep the card while it re-runs
+  // Presenter "Simulate stale forecast": pretend the last fetch was 4 h before the simulated now.
+  if (State.get().staleForecast) next.fetchedAt = new Date(simNowMs() - 4 * 60 * 60000).toISOString();
   CITIES[0] = next;
 }
 applyScenarioCity(); // runs before app.js renders
@@ -140,20 +146,16 @@ function dayKeysteps() {
   return BP.computeKeysteps({ startMin: dayStartMin(), events: s.events, calendarAccess: !!s.calendarAccess });
 }
 
-/** Forecast summary over an event's FULL start→end window (also for events already over). */
+/** Forecast summary over an event's FULL start→end window (also for events already over), from the
+ *  event's own city when it has one. { forecastAvailable: false, city } when we have no forecast there. */
 function eventWindowFull(ev) {
-  const base = scenarioBaseCity();
-  const d = base.details;
+  const ec = eventCity(ev, scenarioBaseCity());
+  if (!ec.city) return { forecastAvailable: false, city: ec.name };
+  const t = forecastTools(ec.city, 0, 0);
   const start = toMin(ev.start), end = toMin(ev.end);
-  const hours = base.hourly
-    .filter((x) => x.hour * 60 + 59 >= start && x.hour * 60 < end)
-    .map((x) => ({ temp: x.temp, chanceOfRain: x.pop, gust: x.gust }));
-  return BP.summarizeWindow({
-    hours,
-    daily: { temp: base.temp, hi: base.hi, lo: base.lo, feelsLike: d.feels.value, uv: d.uv.value, humidity: d.humidity.value, gusts: d.wind.gusts, chanceOfRain: base.daily[0].pop, aqi: d.aqi && d.aqi.value },
-    daylight: start < toMin(d.sun.sunset) && end > toMin(d.sun.sunrise),
-    offsetF: 0,
-  });
+  const w = t.windowFor(start, end, t.hoursBetween(start, end));
+  if (!ec.home) w.city = ec.city.name;
+  return w;
 }
 
 /** Record a post-event check-in, measured against the conditions DURING that event. */
@@ -177,22 +179,25 @@ const nowMin = () => CITIES[0].nowHour * 60 + CITIES[0].nowMinute;
 const clockText = () => `${pad2(CITIES[0].nowHour)}:${pad2(CITIES[0].nowMinute)}`;
 const sortedEvents = () => BP.getEvents().sort((a, b) => toMin(a.start) - toMin(b.start));
 
-// Everything the AI briefing needs, in one plain object. The LLM call should send
-// this (plus the rules-layer safety flags) and nothing it can't trace back here.
-// Raw forecast values are for safety checks; personalFeelsLike is for clothing advice only.
-function briefingContext() {
-  const s = State.get();
-  const c = CITIES[0];
-  const d = c.details;
-  const now = nowMin();
-  const hourAt = (h) => c.hourly.find((x) => x.hour === h);
+/**
+ * Which forecast an event uses. No `city` (or the home city's name) → home. A city we have in CITIES →
+ * that city. Anything else → { city: null, name }: no forecast, and never silently the home one.
+ */
+function eventCity(ev, home = CITIES[0]) {
+  const name = String((ev && ev.city) || '').trim();
+  if (!name || name.toLowerCase() === home.name.toLowerCase()) return { city: home, home: true, name: home.name };
+  const other = CITIES.slice(1).find((c) => c.name.toLowerCase() === name.toLowerCase());
+  return other ? { city: other, home: false, name: other.name } : { city: null, home: false, name };
+}
 
-  // --- event-window inputs (lib/rules.js summarizeWindow) ---
+/** Window helpers bound to one city's forecast. `now` = minutes; hours before it are skipped. */
+function forecastTools(c, now, offsetF) {
+  const d = c.details;
+  const hourAt = (h) => (c.hourly || []).find((x) => x.hour === h);
   const sunrise = toMin(d.sun.sunrise), sunset = toMin(d.sun.sunset);
-  const offsetF = BP.getPrefs().offsetF;
   const daily = {
     temp: c.temp, hi: c.hi, lo: c.lo, feelsLike: d.feels.value, uv: d.uv.value,
-    humidity: d.humidity.value, gusts: d.wind.gusts, chanceOfRain: c.daily[0].pop, aqi: d.aqi && d.aqi.value,
+    humidity: d.humidity.value, dewPoint: d.humidity.dew, gusts: d.wind.gusts, chanceOfRain: c.daily[0].pop, aqi: d.aqi && d.aqi.value,
   };
   const hoursBetween = (from, to) => {           // hourly entries covering [from, to) minutes, from now on
     const out = [];
@@ -207,31 +212,62 @@ function briefingContext() {
     daylight: from < sunset && to > sunrise,
     precipEarlier: Math.max(0, ...hoursBetween(now, to).map((x) => x.chanceOfRain)),
   });
+  return { daily, hoursBetween, windowFor, sunrise, sunset, feelsGap: d.feels.value - c.temp };
+}
+
+// Everything the AI briefing needs, in one plain object. The LLM call should send
+// this (plus the rules-layer safety flags) and nothing it can't trace back here.
+// Raw forecast values are for safety checks; personalFeelsLike is for clothing advice only.
+function briefingContext() {
+  const s = State.get();
+  const c = CITIES[0];
+  const d = c.details;
+  const now = nowMin();
+  const offsetF = BP.getPrefs().offsetF;
+  const home = forecastTools(c, now, offsetF);
+  const { daily, hoursBetween, windowFor, sunset } = home;
 
   const events = !s.calendarAccess ? [] : sortedEvents().map((e) => {
     const start = toMin(e.start), end = toMin(e.end);
     const past = end <= now;
-    const forecast = past ? [] : hoursBetween(start, end);
-    return {
-      id: e.id, title: e.title, location: e.location, start: e.start, end: e.end, setting: e.setting, past, forecast,
-      window: past ? null : windowFor(start, end, forecast),
+    const ec = eventCity(e, c);
+    const base = {
+      id: e.id, title: e.title, location: e.location, ...(e.city ? { city: e.city } : {}),
+      start: e.start, end: e.end, setting: e.setting, past,
+      ...(!past && !String(e.location || '').trim() ? { locationMissing: true } : {}),
     };
+    if (past) return { ...base, forecast: [], window: null };
+    if (!ec.city) return { ...base, forecast: [], window: { forecastAvailable: false, city: ec.name } };
+    const t = ec.home ? home : forecastTools(ec.city, now, offsetF);
+    const forecast = t.hoursBetween(start, end);
+    const window = t.windowFor(start, end, forecast);
+    if (!ec.home) window.city = ec.city.name;
+    return { ...base, forecast, window, ...(ec.home ? {} : { feelsGap: t.feelsGap }) };
   });
 
   // Daytime = now → sunset (or now → midnight after dark). Used by the rules when there are no events.
   const dayEnd = now < sunset ? sunset : 24 * 60;
   const daytime = windowFor(now, dayEnd, hoursBetween(now, dayEnd));
 
+  // Forecast freshness: stale if hourly data is missing or the fetch is older than 3 h (simulated time).
+  const status = BP.forecastStatus({ fetchedAt: c.fetchedAt, nowMs: simNowMs(), hourlyCount: (c.hourly || []).length });
+  const fetched = new Date(c.fetchedAt);
+  const forecast = {
+    updatedAt: Number.isFinite(fetched.getTime()) ? `${pad2(fetched.getHours())}:${pad2(fetched.getMinutes())}` : null,
+    ...status,
+  };
+
   const payload = {
     profile: { ...BP.buildPrefsContext(), calendarAccess: !!s.calendarAccess, onboarded: s.onboarded },
     location: c.name,
     now: clockText(),
+    forecast,
     today: {
       temp: c.temp, condition: c.condition, hi: c.hi, lo: c.lo,
       feelsLike: d.feels.value,
       personalFeelsLike: BP.getPersonalFeelsLike(d.feels.value),
       uv: d.uv.value, uvLabel: d.uv.label, sunThreshold: BP.getUserSunThreshold(),
-      humidity: d.humidity.value, wind: d.wind.speed, gusts: d.wind.gusts,
+      humidity: d.humidity.value, dewPoint: d.humidity.dew, wind: d.wind.speed, gusts: d.wind.gusts,
       chanceOfRain: c.daily[0].pop,
       aqi: daily.aqi,
       sunrise: d.sun.sunrise, sunset: d.sun.sunset,

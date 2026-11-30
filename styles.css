@@ -260,6 +260,12 @@ svg { display: block; }
 .prep-detail { font-size: 13px; line-height: 17px; color: var(--secondary); }
 
 .prep-note { font-size: 13px; line-height: 16px; color: var(--secondary); margin: 12px 0 0; }
+.prep-stale { display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 16px; font-weight: 600; color: #ffd76a; margin: 10px 0 -4px; }
+.prep-stale svg { width: 14px; height: 14px; flex: none; }
+.prep-loc { margin-top: 14px; padding-top: 12px; border-top: .5px solid var(--sep); }
+.prep-loc p { font-size: 15px; line-height: 20px; margin: 0 0 10px; color: var(--secondary); }
+.prep-loc p b { color: #fff; font-weight: 600; }
+.prep-loc .prep-ask { margin: 0; }
 
 /* ---------- official alert banner (above Be Prepared; reference: screenshots/IMG_0954.jpg) ---------- */
 .alert-card {

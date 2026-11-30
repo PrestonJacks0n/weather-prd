@@ -89,7 +89,9 @@ function makeCity(o) {
     temp: o.temp, condition: o.condition, hi: o.hi, lo: o.lo,
     nowHour: o.nowHour, nowMinute: o.nowMinute ?? 35,
     hourly, daily,
-    alerts: o.alerts || [], // official alerts from the feed, e.g. [{ type: 'Heat Advisory', source, until, text }]
+    alerts: o.alerts || [], // official alerts from the feed, e.g. [{ type: 'Heat Advisory', source, until, text, url? }]
+    // When the feed was fetched (ISO). Mock data: today at the city's "now". Older than 3 h → stale.
+    fetchedAt: o.fetchedAt || (() => { const t = new Date(); t.setHours(o.nowHour, o.nowMinute ?? 35, 0, 0); return t.toISOString(); })(),
     prep: o.prep || DEFAULT_PREP,
     details: Object.assign({
       aqi: { value: 42, label: 'Good', desc: 'Air quality index is 42, which is similar to yesterday at about this time.' },
@@ -154,7 +156,9 @@ const CITIES = [
       pressure: { value: 29.98, trend: 'up' },
     },
   }),
-  makeCity({ name: 'Cupertino', kind: 'clear', seed: 3, temp: 58, condition: 'Sunny', hi: 66, lo: 44, nowHour: 9, wind: 4 }),
+  // Midday showers, so an event "in Cupertino" (ambiguous scenario) gets a rain tile naming the city.
+  makeCity({ name: 'Cupertino', kind: 'cloudy', seed: 3, temp: 58, condition: 'Mostly Cloudy', hi: 66, lo: 44, nowHour: 9, wind: 4,
+    hourlyIcons: [null, null, 'rain', 'rain', 'rain', 'rain'], hourlyPops: [10, 20, 50, 60, 60, 40, 20, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }),
   makeCity({ name: 'Honolulu', kind: 'clear', seed: 5, temp: 74, condition: 'Mostly Sunny', hi: 81, lo: 70, nowHour: 7, wind: 9, sunriseH: 7, sunsetH: 18 }),
   makeCity({ name: 'New York', kind: 'rain', seed: 21, temp: 41, condition: 'Light Rain', hi: 44, lo: 36, nowHour: 12, wind: 11 }),
   makeCity({ name: 'London', kind: 'cloudy', theme: 'night', seed: 8, temp: 46, condition: 'Mostly Cloudy', hi: 48, lo: 41, nowHour: 17, wind: 8, sunriseH: 8, sunsetH: 16 }),

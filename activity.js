@@ -34,7 +34,9 @@ const Activity = (() => {
   /* ---------- cards ---------- */
   function liveCard(ev) {
     const { window: w, tiles } = eventTiles(ev);
-    const chips = tiles.length
+    const chips = w.forecastAvailable === false
+      ? `<span class="la-chip">${PREP_ICONS.sparkles}<span>No forecast for ${esc(w.city)} yet</span></span>`
+      : tiles.length
       ? tiles.map((t) => `<span class="la-chip">${PREP_ICONS[BP.PRESETS.types[t.type].icon] || ''}<span>${esc(shortDetail(t))}</span></span>`).join('')
       : `<span class="la-chip">${PREP_ICONS.sparkles}<span>Up to ${w.maxTemp}°F · nothing to watch</span></span>`;
     const start = toMin(ev.start), end = toMin(ev.end), now = simMin();

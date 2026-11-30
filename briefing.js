@@ -16,6 +16,7 @@ const Briefing = (() => {
   let inflight = null;       // AbortController of the current request
   let seq = 0;
   let lastKey = null;        // cache key of the result currently on screen
+  let notices = null;        // BP.briefingNotices(payload): stale / missing location / no forecast (deterministic)
 
   const url = () => (window.BP_CONFIG && window.BP_CONFIG.suggestUrl) || '';
   const scenario = () => {
@@ -42,6 +43,7 @@ const Briefing = (() => {
       headline: result.headline,
       tiles: result.tiles,
       needsClarification: result.needs_clarification,
+      notices,
     });
     document.dispatchEvent(new CustomEvent('bp:suggest', { detail: BP.lastResult }));
   }
@@ -51,6 +53,7 @@ const Briefing = (() => {
     const payload = briefingContext();
     const ruleTiles = BP.evaluateRules(payload);
     const comfortTiles = BP.layerTiles(payload);                     // comfort only, never safety
+    notices = BP.briefingNotices(payload);
     const userMessage = BP.buildUserMessage(payload, ruleTiles);
     const key = BP.cacheKey(BP.CACHE_VERSION, userMessage);
 
@@ -92,6 +95,16 @@ const Briefing = (() => {
     const p = CITIES[0].prep;
     if (p && p.status === 'ready') show({ ...p, needsClarification: null, updating: true });
     State.addEvent({ ...ev, setting: b.dataset.clarify === 'indoor' ? 'indoor' : 'outdoor' });
+  });
+
+  // "Add location" → open that event in the Calendar editor, focused on Location.
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('.prep [data-add-location]');
+    if (!b) return;
+    const ev = BP.getEvents().find((x) => x.id === b.dataset.event);
+    if (!ev) return;
+    Shell.go('calendar');
+    setTimeout(() => Calendar.openEditor(ev, { focus: 'location' }), 350);
   });
 
   State.subscribe(() => schedule());
