@@ -60,21 +60,22 @@ The demo is a whole phone: **lock screen → home screen → Weather or Calendar
 | `state.js` | UI glue over `BP`. `State.get()` → `{scenarioId, calendarAccess, clockMin, dismissed, prefs, onboarded, events, feedback}` (prefs/events/feedback read from `BP`). Mutators (`saveOnboarding`, `setPrefs`, `addFeedback`, `addEvent`, `removeEvent`, `setCalendarAccess`, `dismiss`, `reset`) call `BP` then notify `State.subscribe()` listeners. Demo-only bits (`scenarioId`, `calendarAccess`, `clockMin`, `dismissed`) live in `bp.demo.v1`. **Clock:** `simMin()`, `dayStartMin()`, `setClock(min)` (emits `{clock:{from,to}}`), `dayKeysteps()`; `CITIES[0] = BP.shiftCity(scenarioBaseCity(), simMin())`. `eventWindowFull(ev)` and `rateEvent(eventId, rating)` (feedback measured against the conditions *during* the event). `loadScenario(id)` resets the clock. **`briefingContext()` = the exact object sent to the LLM.** |
 | `shell.js` | `Shell.go(name)`; lock screen (time, date, Be Prepared notification; drag up or click to unlock; tap notification → Weather); home screen icons; home indicator and Esc → home; status-bar clock; first-run onboarding sheet in Weather: 4 one-tap steps → `BP.saveOnboarding({calibration, clothingWeight, sunSensitive})` (calibrated against current feels-like), then calendar permission. Fires a `screenchange` event on `document`. |
 | `calendar.js` | Calendar app: day timeline for today from `BP` events, now-line, add/edit/delete sheet with Location, optional City, Indoor / Outdoor / Not sure. `Calendar.openEditor(ev, { focus: 'location' })` is used by the card's **Add location** button. |
-| `presenter.js` | Desktop-only panel. Tabs: Demo controls / AI history (run-count badge) / Metrics. **Demo controls**, top to bottom:
+| `presenter.js` | Desktop-only panel. Tabs: Controls / AI history (run-count badge) / Metrics. **Controls**, top to bottom:
   - Scenario.
   - **Time of day:** current simulated time + today's real date, Start / **Next** (fast-forward to the next key moment), and the list of key moments (click to jump).
-  - **Comfort offset** card (big number + plain-English baseline). **Click → Calibration history**.
-  - **User profile:** expanded until onboarding is done, then **collapsed** to a one-line summary; click to expand. Felt / Wearing / Sunburns / Calendar access / **Simulate stale forecast** (last fetch 4 h before the simulated time; `State.setStaleForecast`) / Replay onboarding.
+  - **Comfort model:** a two-cell strip (comfort offset, layer threshold), an Offset / Layers explanation list (incl. today's layer changes), and a **Calibration history ›** link.
+  - **User profile:** expanded until onboarding is done, then **collapsed** to a wrapping summary line under the heading; click to expand. Felt / Wearing / Sunburns / Calendar access / **Simulate stale forecast** (last fetch 4 h before the simulated time; `State.setStaleForecast`) / Replay onboarding.
   - **Preference feedback:** simulated ratings.
   - AI briefing + Regenerate + input/raw text.
   - Jump to.
   - Reset demo.
-  **Calibration history** view (back button to Demo controls):
-  - stats: offset now, baseline, feedback, ratings that moved it;
+  **Calibration history** view (sub-view of Controls, which stays the selected tab; back link on top):
+  - stats: now, baseline, feedback, moved it; the computation rule sits in a collapsed "How the offset is computed";
   - every data point, newest first, with the data (feels-like, clothing, UV), what the model predicted, and the step plus the offset after it;
   - the onboarding baseline at the bottom (raw shift, cap).
   **AI history** view: unchanged, plus p95 latency and timeout rate in the summary.
-  **Metrics** view: see "Product analytics". Open by default at ≥1100px wide; hidden ≤520px. |
+  **Metrics** view: see "Product analytics". Export JSON and Clear metrics share the footer.
+  List rows (AI runs, calibration items) show a compact time ("11:25 AM" today, else "Nov 29"), with the full time on hover. Open by default at ≥1100px wide; hidden ≤520px. |
 | `lib/analytics.js` | **Product analytics** (UMD): the event log (`bp.analytics.v1`, append-only, last 2000, reads never throw), `track` / `trackOnce`, and the pure metric math: `computeMetrics` (funnel, North Star + drivers, KPIs), `opsMetrics`, `p95`. |
 | `tracking.js` | Browser glue for analytics: `weather_open`, card impression / advice view (visibility polled every 250 ms), shared fields; `Tracking.log` / `Tracking.logOnce` used by `activity.js` and `briefing.js`. Fires `bp:analytics`. |
 | `tests/analytics.test.js` | 11 tests: log cap and never-throw, `trackOnce`, dedupe per user per day, late reply attribution, North Star drivers, KPIs, empty log, p95, ops, eval metadata on runs. |
@@ -550,6 +551,14 @@ Only the current-location page (index 0) shows the card.
 ## 7. Changelog
 Newest first. Format: `YYYY-MM-DD — who/where — what changed`.
 
+- 2026-11-30 — Claude Code (Mac) — Presenter polish (Impeccable) on the elements added since the redesign:
+  - The "Demo controls" tab is renamed "Controls".
+  - The two comfort cards become one "Comfort model" strip with an explanation list and a link to Calibration history.
+  - Profile summary: no "–°F" placeholder, and it wraps instead of truncating.
+  - Feedback note uses the button labels ("too warm").
+  - Calibration view: Controls tab stays selected, left-aligned title, rule text collapsed, neutral source tags, no Unicode check mark.
+  - Compact timestamps in list rows.
+  - Metrics: empty funnel bars stay empty, shorter KPI labels, export and clear actions in one footer.
 - 2026-11-29 — Claude Code (Mac) — Offline eval:
   - New `lib/context.js` (`buildBriefingContext`, `eventCity`, `forecastTools`); `state.js` now wraps it; loaded in `index.html`. No app behavior change (20 payloads byte-identical).
   - New `evals/golden.js` (15 synthetic cases, `golden-v1`), `evals/harness.js`, `evals/run.js` (`--dry`, `--runs`, `--only`, `--out`), `tests/evals.test.js` (5). `.gitignore`: `evals/results/*.json` (reference runs force-added).

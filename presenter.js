@@ -62,7 +62,7 @@ const Presenter = (() => {
     <div class="pr-body">
       <div class="pr-head">
         <div class="pr-seg pr-tabs" role="tablist" aria-label="Panel view">
-          <button data-view="controls" role="tab">${ico('sliders')}<span>Demo controls</span></button>
+          <button data-view="controls" role="tab">${ico('sliders')}<span>Controls</span></button>
           <button data-view="history" role="tab">${ico('history')}<span>AI history</span><b class="pr-badge" hidden></b></button>
           <button data-view="metrics" role="tab">${ico('chart')}<span>Metrics</span></button>
         </div>
@@ -89,20 +89,21 @@ const Presenter = (() => {
       </section>
 
       <section class="pr-sec pr-comfort">
-        <button class="pr-offset-card" data-open-view="comfort" title="Open calibration history">
-          <span class="pr-offset-top">${ico('dial')}<span>Comfort offset</span><span class="pr-meta pr-offset-count"></span>${ico('chevron')}</span>
-          <b class="pr-offset-big"></b>
-          <span class="pr-baseline"></span>
-        </button>
-        <div class="pr-offset-card pr-layer-card">
-          <span class="pr-offset-top">${ico('dial')}<span>Layer threshold</span><span class="pr-meta pr-layer-today"></span></span>
-          <b class="pr-offset-big pr-layer-big"></b>
-          <span class="pr-baseline pr-layer-why"></span>
+        ${head('dial', 'Comfort model', '<span class="pr-meta pr-offset-count"></span>')}
+        <div class="pr-hist-stats pr-model">
+          <div title="Added to feels-like for clothing advice only. Safety rules use raw values."><b class="pr-offset-big"></b><span>Comfort offset</span></div>
+          <div title="A swing this big in their feels-like earns a shed/add-a-layer tip"><b class="pr-layer-big"></b><span>Layer threshold</span></div>
         </div>
+        <dl class="pr-why">
+          <dt>Offset</dt><dd class="pr-baseline"></dd>
+          <dt>Layers</dt><dd><span class="pr-layer-why"></span> <span class="pr-layer-today"></span></dd>
+        </dl>
+        <button class="pr-link" data-open-view="comfort">${ico('history')}Calibration history${ico('chevron')}</button>
       </section>
 
       <section class="pr-sec pr-profile">
-        <button class="pr-sec-head pr-collapse" data-profile-toggle aria-expanded="true">${ico('user')}<h3>User profile</h3><span class="pr-meta pr-profile-sum"></span>${ico('chevron')}</button>
+        <button class="pr-sec-head pr-collapse" data-profile-toggle aria-expanded="true">${ico('user')}<h3>User profile</h3>${ico('chevron')}</button>
+        <p class="pr-note pr-profile-sum"></p>
         <div class="pr-profile-body">
           <div class="pr-field"><span class="pr-label pr-felt-label">Felt</span>${seg('calibration', [['too_cold', 'Too cold'], ['just_right', 'Just right'], ['too_hot', 'Too warm']], 'How it felt')}</div>
           <div class="pr-field"><span class="pr-label">Wearing</span>${seg('clothing', [['light', 'Light'], ['medium', 'Medium'], ['heavy', 'Heavy']], 'What they were wearing')}</div>
@@ -149,16 +150,19 @@ const Presenter = (() => {
 
       <footer class="pr-foot">
         <button class="pr-reset">${ico('reset')}Reset demo</button>
-        <span class="pr-meta">Clears ratings and events, back to the default scenario and its profile. History is kept.</span>
+        <span class="pr-meta">Back to the default scenario and profile. History is kept.</span>
       </footer>
       </div>
 
       <div class="pr-view" data-panel="comfort" hidden>
         <div class="pr-subhead">
-          <button class="pr-link" data-open-view="controls">${ico('back')}Demo controls</button>
-          <h3>Calibration history</h3>
+          <button class="pr-link" data-open-view="controls">${ico('back')}Controls</button>
         </div>
-        <section class="pr-sec"><div class="pr-hist-stats pr-cal-stats"></div><p class="pr-note pr-cal-rule"></p></section>
+        <section class="pr-sec">
+          ${head('dial', 'Calibration history')}
+          <div class="pr-hist-stats pr-cal-stats"></div>
+          <details class="pr-disc"><summary>${ico('question')}<span>How the offset is computed</span>${ico('chevron')}</summary><div class="pr-disc-body"><p class="pr-note pr-cal-rule"></p></div></details>
+        </section>
         <div class="pr-hist-list pr-cal-list"></div>
       </div>
 
@@ -181,13 +185,11 @@ const Presenter = (() => {
           ${head('clock', 'Ops', '<span class="pr-meta">from AI history</span>')}
           <div class="pr-hist-stats three pr-ops"></div>
         </section>
-        <section class="pr-sec">
-          <div class="pr-hist-actions">
-            <p class="pr-meta pr-metrics-count"></p>
-            <button class="pr-btn" data-export-metrics title="Download the metrics and the raw event log">${ico('download')}Export metrics JSON</button>
-          </div>
-        </section>
         <footer class="pr-foot pr-hist-foot">
+          <div class="pr-hist-actions pr-metrics-actions">
+            <p class="pr-meta pr-hist-count pr-metrics-count"></p>
+            <button class="pr-btn" data-export-metrics title="Download the metrics and the raw event log">${ico('download')}Export JSON</button>
+          </div>
           <div><button class="pr-link pr-danger" data-clear-metrics>${ico('trash')}Clear metrics</button></div>
         </footer>
       </div>
@@ -241,16 +243,16 @@ const Presenter = (() => {
     const big = el.querySelector('.pr-offset-big');
     big.textContent = s.onboarded ? fmtOffset(p.offsetF) : '–';
     big.className = `pr-offset-big ${!s.onboarded ? '' : p.offsetF > 0 ? 'warm' : p.offsetF < 0 ? 'cool' : ''}`;
-    el.querySelector('.pr-baseline').textContent = s.onboarded ? baselineText(p) : 'Not onboarded yet. Set how it feels and what they’re wearing below.';
-    el.querySelector('.pr-offset-count').textContent = s.onboarded ? plural(1 + s.feedback.length, 'data point') : '';
+    el.querySelector('.pr-baseline').textContent = s.onboarded ? baselineText(p) : 'Not onboarded yet. Set Felt and Wearing in User profile.';
+    el.querySelector('.pr-offset-count').textContent = s.onboarded ? plural(1 + s.feedback.length, 'data point') : 'not onboarded';
 
     // Layer threshold (lib/comfort.js explainLayerThreshold) + today's layer changes (lib/layers.js)
     el.querySelector('.pr-layer-big').textContent = `${p.layerThresholdF}°F`;
     el.querySelector('.pr-layer-why').textContent = layerWhy(BP.explainLayerThreshold(s.feedback));
     const lc = briefingContext().today.layerChanges;
     el.querySelector('.pr-layer-today').textContent = lc.changes.length
-      ? lc.changes.map((c) => `${c.direction === 'remove' ? 'shed' : 'add'} ${c.atTime}`).join(' · ')
-      : 'no change today';
+      ? `Today: ${lc.changes.map((c) => `${c.direction === 'remove' ? 'shed' : 'add'} a layer at ${c.atTime}`).join(', ')}.`
+      : 'No layer change today.';
 
     // User profile: open until onboarding is done, then collapsed (click to expand)
     if (s.onboarded !== lastOnboarded) { profileOpen = !s.onboarded; lastOnboarded = s.onboarded; }
@@ -258,11 +260,12 @@ const Presenter = (() => {
     prof.classList.toggle('collapsed', !profileOpen);
     prof.querySelector('[data-profile-toggle]').setAttribute('aria-expanded', profileOpen);
     prof.querySelector('.pr-profile-sum').textContent = s.onboarded
-      ? `${FELT_SHORT[p.calibration]} at ${p.calibrationTempF ?? '–'}°F · ${CLOTHES_SHORT[p.clothingWeight]}${p.sunSensitive ? ' · burns easily' : ''} · calendar ${s.calendarAccess ? 'on' : 'off'}`
-      : 'not onboarded';
+      ? [`Felt ${FELT[p.calibration]}${p.calibrationTempF != null ? ` at ${p.calibrationTempF}°F` : ''}`, CLOTHES[p.clothingWeight],
+        p.sunSensitive ? 'burns easily' : null, `calendar ${s.calendarAccess ? 'on' : 'off'}`, s.staleForecast ? 'stale forecast' : null].filter(Boolean).join(' · ')
+      : 'Not onboarded yet.';
 
     const n = s.feedback.length;
-    el.querySelector('.pr-fb').textContent = n ? `${n} rating${n > 1 ? 's' : ''} logged · last: ${s.feedback[n - 1].rating.replace('_', ' ')}. Open the comfort offset to see what each one changed.` : 'No ratings yet. Each one is checked against the comfort model and may nudge the offset.';
+    el.querySelector('.pr-fb').textContent = n ? `${plural(n, 'rating')} logged · last: ${(RATING[s.feedback[n - 1].rating] || [s.feedback[n - 1].rating])[0].toLowerCase()}` : 'No ratings yet. Each may nudge the comfort offset.';
 
     renderTime();
     renderComfort();
@@ -294,7 +297,6 @@ const Presenter = (() => {
     return p.offsetF !== base ? `${why} Feedback moves it to ${fmtOffset(p.offsetF)}.` : why;
   }
 
-  const FELT_SHORT = { too_cold: 'Too cold', just_right: 'Just right', too_hot: 'Too warm' };
 
   // One line: why the layer threshold is what it is.
   function layerWhy(x) {
@@ -308,7 +310,6 @@ const Presenter = (() => {
     const clamped = x.total !== x.raw ? ` (kept within ${BP.LAYER_THRESHOLD_MIN_F}–${BP.LAYER_THRESHOLD_MAX_F}°F)` : '';
     return `Starts at ${x.base}°F. ${parts.join('; ')}${clamped}.`;
   }
-  const CLOTHES_SHORT = { light: 'light', medium: 'medium', heavy: 'heavy' };
   const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
   let profileOpen = true;
   let lastOnboarded = null;
@@ -355,10 +356,10 @@ const Presenter = (() => {
     const x = BP.explainOffset(p, st.feedback);
     const counted = x.entries.filter((e) => e.inWindow && e.step !== 0).length;
     el.querySelector('.pr-cal-stats').innerHTML = `
-      <div><b class="${x.total > 0 ? 'warmv' : x.total < 0 ? 'coolv' : ''}">${st.onboarded ? fmtOffset(x.total) : '–'}</b><span>Offset now</span></div>
+      <div><b class="${x.total > 0 ? 'warmv' : x.total < 0 ? 'coolv' : ''}">${st.onboarded ? fmtOffset(x.total) : '–'}</b><span>Now</span></div>
       <div><b>${st.onboarded ? fmtOffset(x.base) : '–'}</b><span>Baseline</span></div>
       <div title="Feedback total (capped at ±${BP.FEEDBACK_CLAMP_F}°F)"><b>${fmtOffset(x.adjustment)}</b><span>Feedback</span></div>
-      <div><b>${counted}/${x.entries.length}</b><span>Ratings that moved it</span></div>`;
+      <div title="Ratings that moved the offset"><b>${counted}/${x.entries.length}</b><span>Moved it</span></div>`;
     el.querySelector('.pr-cal-rule').textContent = `Offset = baseline + feedback, recomputed from scratch each time. Feedback counts only the last ${BP.FEEDBACK_WINDOW} ratings, ±1.5°F each when a rating disagrees with what we predicted, capped at ±${BP.FEEDBACK_CLAMP_F}°F; total capped at ±${BP.OFFSET_CLAMP_F}°F. Safety rules never use it.`;
 
     const items = x.entries.slice().reverse().map((e) => {
@@ -372,16 +373,16 @@ const Presenter = (() => {
       ].filter(Boolean).join(' · ');
       const felt = f.feelsLikeF != null ? f.feelsLikeF + x.base : null;
       let why, pill;
-      if (e.effect === 'sun') { why = 'Turned on sun sensitivity: sunscreen reminders start at UV 2 instead of 3. A burn doesn’t change the comfort offset.'; pill = ['sun', 'Sun ✓']; }
+      if (e.effect === 'sun') { why = 'Turned on sun sensitivity: sunscreen reminders start at UV 2 instead of 3. A burn doesn’t change the comfort offset.'; pill = ['sun', 'Sun-sensitive on']; }
       else if (e.effect === 'expired') { why = `Older than the last ${BP.FEEDBACK_WINDOW} ratings, so it no longer counts.`; pill = ['muted', 'Expired']; }
       else if (e.predicted == null) { why = `No temperature with this rating, so it counts as a fixed ${fmtOffset(e.step)}.`; pill = [e.step > 0 ? 'warm' : e.step < 0 ? 'cool' : 'muted', fmtOffset(e.step)]; }
       else if (e.effect === 'expected') { why = `With the ${fmtOffset(x.base)} baseline, ${f.feelsLikeF}°F feels like ${felt}°F to them. In ${CLOTHES[clothes]} we already predicted “${FELT[e.predicted]}”, so no change.`; pill = ['muted', '±0'];}
       else { why = `With the ${fmtOffset(x.base)} baseline, ${f.feelsLikeF}°F feels like ${felt}°F to them. In ${CLOTHES[clothes]} we predicted “${FELT[e.predicted]}”, but they said “${label.toLowerCase()}”, so ${e.step > 0 ? 'they run warmer' : 'they run cooler'} than we thought.`; pill = [e.step > 0 ? 'warm' : 'cool', fmtOffset(e.step)]; }
-      const src = f.eventId ? `Check-in · ${esc(eventTitle(f.eventId))}` : 'Panel rating';
+      const src = f.eventId ? `Check-in · ${esc(eventTitle(f.eventId))}` : 'Panel';
       return `<div class="pr-cal-item">
         <span class="pr-run-ico ${tone}">${I[icon]}</span>
         <span class="pr-run-main">
-          <span class="pr-run-top"><b>${label}</b><i class="pr-tag">${src}</i><span class="pr-run-time">${f.at ? esc(fmtTime(f.at)) : ''}</span></span>
+          <span class="pr-run-top"><b>${label}</b><i class="pr-tag neutral">${src}</i>${timeEl(f.at)}</span>
           <span class="pr-cal-data">${esc(data)}</span>
           <span class="pr-cal-why">${esc(why)}</span>
           <span class="pr-cal-impact"><span class="pr-pill ${pill[0]}">${esc(pill[1])}</span><span>Offset after: <b>${fmtOffset(e.offsetAfter)}</b></span></span>
@@ -404,7 +405,7 @@ const Presenter = (() => {
       items.push(`<div class="pr-cal-item onboarding">
         <span class="pr-run-ico neutral">${I.user}</span>
         <span class="pr-run-main">
-          <span class="pr-run-top"><b>Onboarding</b><i class="pr-tag">Baseline</i><span class="pr-run-time">${p.onboardedAt ? esc(fmtTime(p.onboardedAt)) : ''}</span></span>
+          <span class="pr-run-top"><b>Onboarding</b><i class="pr-tag neutral">Baseline</i>${timeEl(p.onboardedAt)}</span>
           <span class="pr-cal-data">${esc(data)}</span>
           <span class="pr-cal-why">${esc(why)}</span>
           <span class="pr-cal-impact"><span class="pr-pill ${x.base > 0 ? 'warm' : x.base < 0 ? 'cool' : 'muted'}">${fmtOffset(x.base)}</span><span>Baseline</span></span>
@@ -467,8 +468,9 @@ const Presenter = (() => {
   function setView(v) {
     view = ['history', 'comfort', 'metrics'].includes(v) ? v : 'controls';
     el.querySelectorAll('[data-view]').forEach((b) => {
-      b.classList.toggle('on', b.dataset.view === view);
-      b.setAttribute('aria-selected', b.dataset.view === view);
+      const on = b.dataset.view === (view === 'comfort' ? 'controls' : view);
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', on);
     });
     el.querySelectorAll('.pr-view').forEach((p) => { p.hidden = p.dataset.panel !== view; });
     el.querySelector('.pr-body').scrollTop = 0;
@@ -497,6 +499,14 @@ const Presenter = (() => {
     const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${time}`;
   };
+  // Compact time for list rows: "11:25 AM" today, "Nov 29" otherwise (full time in the title).
+  const fmtShort = (iso) => {
+    const d = new Date(iso);
+    return d.toDateString() === new Date().toDateString()
+      ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+      : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+  };
+  const timeEl = (iso) => (iso ? `<span class="pr-run-time" title="${esc(fmtTime(iso))}">${esc(fmtShort(iso))}</span>` : '<span class="pr-run-time"></span>');
   const fmtCost = (usd) => (usd == null ? '' : `$${usd < 0.01 ? usd.toFixed(5) : usd.toFixed(3)}`);
   const srcChip = (r) => (r.source === 'ai' ? ['ai', 'AI'] : ['rule', 'Fallback']);
 
@@ -581,7 +591,7 @@ const Presenter = (() => {
             <span class="pr-run-top">
               <b>${esc(r.scenarioLabel || 'Run')}</b>
               ${r.trigger === 'regenerate' ? '<i class="pr-tag regen">Regenerated</i>' : ''}
-              <span class="pr-run-time">${esc(fmtTime(r.at))}</span>
+              ${timeEl(r.at)}
             </span>
             <span class="pr-run-head">${esc(res.headline)}</span>
             <span class="pr-run-meta">
@@ -644,7 +654,7 @@ const Presenter = (() => {
 
     const max = Math.max(1, ...FUNNEL.map(([k]) => m.funnel[k]));
     metricsPanel.querySelector('.pr-funnel').innerHTML = FUNNEL.map(([k, label]) => `
-      <li><span class="pr-fn-label">${label}</span><span class="pr-fn-bar"><i style="width:${(m.funnel[k] / max) * 100}%"></i></span><b>${m.funnel[k]}</b></li>`).join('');
+      <li><span class="pr-fn-label">${label}</span><span class="pr-fn-bar"><i style="width:${(m.funnel[k] / max) * 100}%"${m.funnel[k] ? '' : ' hidden'}></i></span><b>${m.funnel[k]}</b></li>`).join('');
 
     const dr = m.drivers;
     metricsPanel.querySelector('.pr-ns-value').textContent = m.northStar;
@@ -654,11 +664,11 @@ const Presenter = (() => {
 
     const k = m.kpis;
     metricsPanel.querySelector('.pr-kpis').innerHTML = `
-      <div title="Advice-view days with any check-in reply / advice-view days"><b>${fmtPct(k.feedbackCoverage)}</b><span>Feedback coverage</span></div>
-      <div title="Advice-view days answered “Both” / advice-view days"><b>${fmtPct(k.confirmedUseRate)}</b><span>Confirmed use</span></div>
-      <div title="Advice-view days with a “Not right?” override / advice-view days"><b>${fmtPct(k.overrideRate)}</b><span>Override rate</span></div>
-      <div title="Comfort ratings / comfort prompts shown (per user per day)"><b>${fmtPct(k.comfortFeedbackRate)}</b><span>Comfort feedback</span></div>
-      <div title="Advice views whose advice included a calendar event"><b>${fmtPct(k.calendarShare)}</b><span>Uses calendar</span></div>
+      <div title="Advice-view days with any check-in reply / advice-view days"><b>${fmtPct(k.feedbackCoverage)}</b><span>Coverage</span></div>
+      <div title="Advice-view days answered “Both” / advice-view days"><b>${fmtPct(k.confirmedUseRate)}</b><span>Confirmed</span></div>
+      <div title="Advice-view days with a “Not right?” override / advice-view days"><b>${fmtPct(k.overrideRate)}</b><span>Overrides</span></div>
+      <div title="Comfort ratings / comfort prompts shown (per user per day)"><b>${fmtPct(k.comfortFeedbackRate)}</b><span>Comfort replies</span></div>
+      <div title="Advice views whose advice included a calendar event"><b>${fmtPct(k.calendarShare)}</b><span>Calendar</span></div>
       <div title="Distinct user-days with an advice view"><b>${k.adviceViewDays}</b><span>View days</span></div>`;
 
     const ops = BP.opsMetrics(BP.getHistory());
@@ -666,7 +676,7 @@ const Presenter = (() => {
       <div title="95th percentile from request start to the card showing the result"><b>${ops.p95VisibleMs != null ? fmtMs(ops.p95VisibleMs) : '–'}</b><span>p95 to visible</span></div>
       <div title="Timeouts / requests to the Worker (${ops.requests})"><b>${fmtPct(ops.timeoutRate)}</b><span>Timeout rate</span></div>
       <div title="AI cost / AI (non-fallback) briefings delivered (${ops.usable})"><b>${ops.costPerUsable != null ? fmtCost(ops.costPerUsable) || '$0' : '–'}</b><span>Cost / usable</span></div>`;
-    metricsPanel.querySelector('.pr-metrics-count').textContent = `${plural(events.length, 'event')} logged · ${plural(ops.requests, 'request')}`;
+    metricsPanel.querySelector('.pr-metrics-count').textContent = `${plural(events.length, 'event')} · ${plural(ops.requests, 'request')}`;
   }
   metricsPanel.querySelector('[data-metrics-date]').addEventListener('change', (e) => { metricsDate = e.target.value; renderMetrics(); });
 
