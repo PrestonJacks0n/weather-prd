@@ -12,3 +12,6 @@ node_modules/
 
 # OS
 .DS_Store
+
+# Eval raw results (large). Commit a reference run with `git add -f`.
+evals/results/*.json

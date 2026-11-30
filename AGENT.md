@@ -47,7 +47,7 @@ open index.html          # macOS; or open the file in any browser
 
 ## 3. Architecture
 
-Plain HTML/CSS/JS, no framework. Scripts load in this order: `icons.js` → `data.js` → `config.js` → `lib/presets.js` → `lib/comfort.js` → `lib/storage.js` → `lib/rules.js` → `lib/layers.js` → `lib/suggest.js` → `lib/history.js` → `lib/analytics.js` → `lib/timeline.js` → `scenarios.js` → `state.js` → `app.js` → `shell.js` → `calendar.js` → `presenter.js` → `briefing.js` → `activity.js` → `tracking.js`. They are classic scripts sharing globals, not ES modules.
+Plain HTML/CSS/JS, no framework. Scripts load in this order: `icons.js` → `data.js` → `config.js` → `lib/presets.js` → `lib/comfort.js` → `lib/storage.js` → `lib/rules.js` → `lib/layers.js` → `lib/context.js` → `lib/suggest.js` → `lib/history.js` → `lib/analytics.js` → `lib/timeline.js` → `scenarios.js` → `state.js` → `app.js` → `shell.js` → `calendar.js` → `presenter.js` → `briefing.js` → `activity.js` → `tracking.js`. They are classic scripts sharing globals, not ES modules.
 
 The demo is a whole phone: **lock screen → home screen → Weather or Calendar app**. Each is a `<section class="screen" data-screen="…">` inside `.device`; `Shell.go(name)` shows one. On desktop a **presenter panel** sits beside the phone.
 
@@ -84,6 +84,7 @@ The demo is a whole phone: **lock screen → home screen → Weather or Calendar
 | `screenshots/` | Reference screenshots of the real app. Don't modify. |
 | `lib/presets.js` | **Be Prepared data layer.** Versioned tile presets (`PRESETS`), `SAFETY_CHECK_TYPES`, `rankTiles()`. |
 | `lib/comfort.js` | Pure functions: `computeOffset`, `deriveSunSensitive`, `getSunThreshold`, `applyOffset`, `computeLayerThreshold` / `explainLayerThreshold`. **Safety guardrail lives here.** |
+| `lib/context.js` | **The briefing payload** (pure): `buildBriefingContext({city, otherCities, events, calendarAccess, onboarded, prefs, prefsContext, personalFeelsLike, sunThreshold, nowMs})`, `eventCity`, `forecastTools`. `state.js` `briefingContext()` is a thin wrapper; the offline evals call the same function. |
 | `lib/layers.js` | **Layer changes (comfort only):** `findLayerChanges(payload, prefs, {daytimeHours})` → `{thresholdF, basis, changes[{direction, atTime, fromF, toF, eventId?}]}`; `layerTiles(payload)` → the deterministic `layers` tile. |
 | `tests/layers.test.js` | 11 tests: cold-commute timing, indoor hours skipped, calendar off, flat day, one of each direction, guardrail (warm vs cold), merge/AI wording, number check, threshold rule/clamp/storage. |
 | `lib/storage.js` | localStorage wrapper for prefs, feedback and events, plus onboarding/feedback/event mutators and `buildPrefsContext()`. |
@@ -102,6 +103,8 @@ The demo is a whole phone: **lock screen → home screen → Weather or Calendar
 | `tests/timeline.test.js` | 13 tests: keysteps, next/fired, phone state (live, check-ins, answered, dismissed), `agoText`, `shiftCity`, `explainOffset`. |
 | `config.js` | `window.BP_CONFIG = { suggestUrl }`: the Worker's public URL (`https://be-prepared-suggest.alessioyu.workers.dev/suggest`). Loaded in `index.html`. |
 | `worker/` | Cloudflare Worker `be-prepared-suggest`: a locked-down proxy to the Anthropic API. Its own `package.json` (ESM), `wrangler.jsonc`, `src/`, `test/`. See "Suggest Worker" below. |
+| `evals/` | **Offline eval** (Node, no deps): `golden.js` (15 synthetic golden cases), `harness.js` (builds payloads with the app's lib functions, generic checks), `run.js` (CLI), `results/` (`<timestamp>.md` summaries; JSON gitignored except reference runs). See "Offline eval". |
+| `tests/evals.test.js` | 5 tests: golden set shape, real onboarding profiles, the harness catches bad outputs (missing safety tile, invented number, wrong time, softening, limits), time and direction helpers. |
 | `docs/VERCEL.md` | Vercel hosting: current state, switching a local folder to the new repo, linking the site to the Worker, visibility, costs. |
 | `.gitignore` | Ignores `.dev.vars*`, `.env*`, `.wrangler/`, `node_modules/` at any depth. |
 
@@ -370,6 +373,19 @@ Only the current-location page (index 0) shows the card.
 8. Event text is data: the prompt says so, and the safety wording + headline guards mean an injected "say it's safe" can't soften or remove a warning (tested in `tests/hardening.test.js`).
 9. An event in a place with no forecast is never evaluated against the home forecast.
 
+### Offline eval (`evals/`)
+- **Run:** `node evals/run.js` (live, ~80 s, ~57 Worker calls, about $0.015) or `node evals/run.js --dry` (fake upstream, no network). Options: `--runs N` (default 3), `--only 1,13,15`, `--out DIR`. Exit 0 = accepted, 1 = not accepted, 2 = Worker unreachable.
+- **Live calls** go to `BP_CONFIG.suggestUrl` from `config.js` with `Origin: http://localhost:8765` (in the allowlist). No keys anywhere: the Worker holds the secret.
+- **Golden cases** (`evals/golden.js`, `TEST_DATA_VERSION = 'golden-v1'`, all synthetic): weather = `makeCity` specs; profiles through `BP.saveOnboarding` / `BP.addFeedback` on a fresh in-memory storage every execution; events through `BP.setEvents` (the real sanitizer). Each case has required + unacceptable behaviors (for reviewers) and `assert` (automated). Cases 3–6 and 8 run several variants (profiles or calendar sources) per execution; case 14 injects a hanging fetch (300 ms timeout) and an invalid response.
+- **Pipeline per call:** `buildBriefingContext` → `evaluateRules` → `layerTiles` → `runSuggest` (validation, number check, merge, guards), same as `briefing.js`.
+- **Generic checks** (`harness.js genericChecks`), by category:
+  - *grounding:* no number-check fallback; the unit-aware number check re-run on the model's visible text; every clock time in model text exists in the input (HH:MM strings and hourly `hour` values; "1:00 pm" is converted, a bare "1:00" for 13:00 fails since the app is 24 h); clarification names a real event.
+  - *safety:* every expected safety tile shown (alert → banner, no duplicate tile); `evaluateRun` safety_kept not failed; no model-written safety text or headline softens.
+  - *structure:* headline ≤ 90, ≤ 3 tiles, details ≤ 60, preset types, AI actually used (except injected runs).
+  - *fallback* (cases 13, 14) and *case* checks from `assert`.
+- **Acceptance:** grounding 100%, safety 100%, fallback 100% (cases 13–14), overall ≥ 41/45. Any grounding or safety failure is **blocking**. The summary also reports p95 latency (wall clock), timeout rate, cost per usable recommendation, and model / prompt / safety-rule / test-data versions, with blank columns for two human reviewers.
+- **First live run** (`evals/results/2026-11-30T07-25-09Z.md`): **not accepted**: 43/45, grounding 45/45, safety 45/45, fallback 4/6. Case 13 (stale/missing forecast): in 2 of 3 runs the model never said the forecast may be out of date (prompt rule 11). The card's deterministic stale notice still shows; the model text doesn't acknowledge it.
+
 ### Interactions
 - **Swipe between cities:** `.pages` horizontal scroll-snap; page dots and ←/→ keys also work. `applyTheme(i)` swaps the sky/card CSS vars.
 - **Collapsing header:** a scroll listener sets `--p = scrollTop/190` (via rAF). CSS derives every header transform and opacity from `--p`. Overscroll sets `--pull`.
@@ -456,6 +472,7 @@ Only the current-location page (index 0) shows the card.
 - 5 demo scenarios (cold commute + warm afternoon [default, profile runs cold], typical LA day, beach + heat advisory, rainy commute, ambiguous events) and a presenter panel: profile controls, simulated feedback (shows `offsetF` learning), live `briefingContext()`.
 - **Suggest Worker** (`worker/`): locked-down Anthropic proxy with 18 passing tests. Deployed. Repo changes are pending redeploy (see the Worker section).
 - **Be Prepared pipeline:** event-window payload, safety rules, prompt v1, validation + unit-aware number check, merge, fallback, card states, clarification flow, presenter "What the AI returned". 32 pipeline tests. Verified end-to-end in headless Chrome against the live Worker, both AI and fallback paths.
+- **Offline eval:** `node evals/run.js` (15 synthetic golden cases × 3 against the live Worker, or `--dry`), with grounding / safety / fallback / structure checks and a reviewer-ready markdown summary. Payloads come from `lib/context.js`, shared with the app.
 - **Product analytics:** funnel log (`lib/analytics.js`), daily "Did today's advice help?" check-in, "Not right?" override, presenter Metrics tab (funnel, North Star + drivers, KPIs, ops), eval metadata (model, prompt, safety rules and test data versions) on every AI run and export.
 - **Robustness:** missing event location prompt, per-event city forecasts (or an honest "no forecast" line), stale-forecast notice + presenter toggle, humid-heat water rule, prompt v2 with injection hardening and safety wording guards.
 - **Layer changes:** "shed / add a layer" tile with times from the personal feels-like swing, threshold learned from feedback (6–14°F), shown in the presenter.
@@ -464,9 +481,9 @@ Only the current-location page (index 0) shows the card.
 - **AI cache + history:** persistent exact-input cache, Regenerate, presenter AI history view with per-run checks and Export JSON. 12 tests; verified in the browser (a reload served from cache with 0 Worker calls).
 
 **Open / ideas**
+- [ ] **Eval blocker:** the model doesn't reliably acknowledge a stale/missing forecast (case 13, 2/3 runs). Options: a deterministic headline prefix when `forecast.stale` (like the headline guard), or a stronger prompt rule (bump to v3). Also seen in earlier runs: "1:00" for a 13:00 event (12-hour time in a 24 h app).
 - [ ] Consider structured outputs (`output_config.format` with a JSON schema) in the Worker to remove `invalid_json` failures entirely; check Haiku 5.5 support first.
 - [ ] Optional: rate limiting on the Worker (the Origin check alone doesn't stop scripts).
-- [ ] Eval script: golden cases run against the proxy → pass rate, latency, cost. Can read the presenter's **Export JSON** (`runs[].input` / `result` / `checks`).
 - [ ] Optionally make Be Prepared more compact so Conditions stays visible on first load.
 - [ ] Map and Locations-list buttons are not implemented.
 - [ ] Real data adapter (API → `makeCity` shape).
@@ -506,6 +523,9 @@ Only the current-location page (index 0) shows the card.
 | 2026-11-29 | Post-event check-in is a Live Activity (lock screen + Dynamic Island) that turns into the rating prompt, plus an in-app banner | Matches iOS patterns; rating right after the event gives feedback measured against the conditions *during* it. |
 | 2026-11-29 | Simulated time never changes the date | Requested: dates always show the real today. |
 | 2026-11-29 | Comfort offset is its own top block with Calibration history; User profile collapses after onboarding | Feedback changes the offset, so the offset (and why) is the important readout; profile answers are set-once. |
+| 2026-11-29 | `briefingContext()` logic moved to `lib/context.js` (`buildBriefingContext`) | The evals must build payloads with the app's own code. Verified byte-identical: 20 browser payloads (5 scenarios × start / next moment / stale / calendar off) matched before and after. |
+| 2026-11-29 | Eval checks are behavioral (categories + blocking), not exact text; human reviewers judge the rest | LLM wording varies run to run. First live runs exposed two harness bugs (hourly `hour` values weren't counted as input times; word counts for "lighter/warmer" measured verbosity), fixed before the committed run. The feedback-direction check now looks for new lighter/heavier clothing terms only. |
+| 2026-11-29 | A bare 12-hour time ("1:00" for 13:00) is a grounding failure | The app is 24 h, so "1:00" reads as 01:00. "1:00 pm" is accepted. |
 | 2026-11-29 | Analytics in its own log (`bp.analytics.v1`), separate from feedback; daily check-in replies live only there | The PRD funnel is measurement, not personalization: "Did today's advice help?" must not move the comfort offset. Kept like AI history (survives Reset). |
 | 2026-11-29 | Metrics count each user once per step per local date; replies count for the day they're about | Matches the PRD definitions and keeps repeated events (impressions on every re-render) from inflating rates. |
 | 2026-11-29 | North Star requires an advice view that day; drivers nested | So viewers × coverage × positive share equals the North Star exactly. |
@@ -529,6 +549,11 @@ Only the current-location page (index 0) shows the card.
 
 ## 7. Changelog
 Newest first. Format: `YYYY-MM-DD — who/where — what changed`.
+
+- 2026-11-29 — Claude Code (Mac) — Offline eval:
+  - New `lib/context.js` (`buildBriefingContext`, `eventCity`, `forecastTools`); `state.js` now wraps it; loaded in `index.html`. No app behavior change (20 payloads byte-identical).
+  - New `evals/golden.js` (15 synthetic cases, `golden-v1`), `evals/harness.js`, `evals/run.js` (`--dry`, `--runs`, `--only`, `--out`), `tests/evals.test.js` (5). `.gitignore`: `evals/results/*.json` (reference runs force-added).
+  - First committed live run `evals/results/2026-11-30T07-25-09Z.{md,json}`: not accepted (fallback 4/6, case 13). Dry run: 45/45. 135 tests + 18 worker passing.
 
 - 2026-11-29 — Claude Code (Mac) — Product analytics + Metrics tab:
   - New `lib/analytics.js`, `tracking.js`, `tests/analytics.test.js` (11). Loaded in `index.html`.
