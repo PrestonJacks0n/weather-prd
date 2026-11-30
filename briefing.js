@@ -36,6 +36,7 @@ const Briefing = (() => {
     show({
       status: 'ready',
       source: result.source,
+      reason: result.reason || null,
       headline: result.headline,
       tiles: result.tiles,
       needsClarification: result.needs_clarification,
@@ -48,7 +49,7 @@ const Briefing = (() => {
     const payload = briefingContext();
     const ruleTiles = BP.evaluateRules(payload);
     const userMessage = BP.buildUserMessage(payload, ruleTiles);
-    const key = BP.cacheKey(BP.PROMPT_VERSION, userMessage);
+    const key = BP.cacheKey(BP.CACHE_VERSION, userMessage);
 
     if (!opts.force) {
       if (key === lastKey && !inflight) return;                      // nothing that matters changed

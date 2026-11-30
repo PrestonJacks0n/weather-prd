@@ -45,7 +45,7 @@ const Presenter = (() => {
     sunny: UI_ICONS.uv, sparkle: UI_ICONS.sparkle, code: S24('<path d="M8.5 7 3.5 12l5 5M15.5 7l5 5-5 5"/>'),
   };
   const ico = (k) => `<span class="pr-i" aria-hidden="true">${I[k] || ''}</span>`;
-  const SCENE_ICON = { 'la-today': ['partly', 't-sky'], 'beach-heat': ['sun', 't-heat'], 'rainy-commute': ['rain', 't-rain'], ambiguous: ['question', 't-ask'] };
+  const SCENE_ICON = { 'cold-commute': ['sun', 't-sky'], 'la-today': ['partly', 't-sky'], 'beach-heat': ['sun', 't-heat'], 'rainy-commute': ['rain', 't-rain'], ambiguous: ['question', 't-ask'] };
   const sceneIcon = (id) => {
     const [k, tone] = SCENE_ICON[id] || ['partly', 't-sky'];
     return `<span class="pr-scene-ico ${tone}" aria-hidden="true">${WEATHER_ICONS[k] || I[k]}</span>`;
@@ -112,7 +112,7 @@ const Presenter = (() => {
         <div class="pr-ratings">
           <button data-rating="too_cold" class="cold">${ico('snow')}Too cold</button>
           <button data-rating="just_right" class="right">${ico('ok')}Just right</button>
-          <button data-rating="too_hot" class="hot">${ico('heat')}Too hot</button>
+          <button data-rating="too_hot" class="hot">${ico('heat')}Too warm</button>
           <button data-rating="got_burned" class="burn">${ico('burn')}Got burned</button>
         </div>
         <p class="pr-note pr-fb"></p>
@@ -141,7 +141,7 @@ const Presenter = (() => {
 
       <footer class="pr-foot">
         <button class="pr-reset">${ico('reset')}Reset demo</button>
-        <span class="pr-meta">Clears profile, ratings and events. History is kept.</span>
+        <span class="pr-meta">Clears ratings and events, back to the default scenario and its profile. History is kept.</span>
       </footer>
       </div>
 
@@ -279,7 +279,7 @@ const Presenter = (() => {
   /* ---------- calibration history ---------- */
   const RATING = {
     too_cold: ['Too cold', 'snow', 'cool'], just_right: ['Just right', 'ok', 'neutral'],
-    too_hot: ['Too hot', 'heat', 'warm'], got_burned: ['Got burned', 'burn', 'burn'],
+    too_hot: ['Too warm', 'heat', 'warm'], got_burned: ['Got burned', 'burn', 'burn'],
   };
   function eventTitle(id) {
     if (!id) return null;

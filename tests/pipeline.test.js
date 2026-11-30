@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { RULE_THRESHOLDS: T, summarizeWindow, evaluateRules } = require('../lib/rules.js');
+const { RULE_THRESHOLDS: T, summarizeWindow, evaluateRules, alertBanners } = require('../lib/rules.js');
 const S = require('../lib/suggest.js');
 
 /* ---------- fixtures ---------- */
@@ -251,7 +251,8 @@ test('runSuggest: success → source ai, merged tiles, usage + latency, exact re
   assert.equal(r.source, 'ai');
   assert.equal(r.reason, null);
   assert.equal(r.promptVersion, 'v1');
-  assert.deepEqual(r.tiles.map((t) => t.type), ['alert', 'sun', 'heat']); // rule tiles outrank the AI water tile
+  assert.equal(r.alertBanner, true);
+  assert.deepEqual(r.tiles.map((t) => t.type), ['sun', 'heat', 'water']); // alert is the banner, so the AI water tile gets its slot
   assert.deepEqual(r.usage, { input_tokens: 900, output_tokens: 80 });
   assert.equal(r.latencyMs, 1234);
   assert.ok(typeof r.raw === 'string');
@@ -272,7 +273,8 @@ test('runSuggest: every failure falls back to rule tiles + template headline wit
     const r = await run(fetchImpl);
     assert.equal(r.source, 'fallback', reason);
     assert.equal(r.reason, reason);
-    assert.deepEqual(r.tiles, S.mergeTiles(RULES, []));
+    assert.deepEqual(r.tiles, S.mergeTiles(RULES, [], { alertBanner: true }));
+    assert.equal(r.alertBanner, true);
     assert.equal(r.headline, 'Heat Advisory until 20:00. Sunny, high of 96°.');
     assert.equal(r.needs_clarification, null);
   }
@@ -303,4 +305,61 @@ test('system prompt is versioned and pins the response shape', () => {
   assert.equal(S.PROMPT_VERSION, 'v1');
   assert.match(S.SYSTEM_PROMPT, /^You are Be Prepared/);
   assert.match(S.SYSTEM_PROMPT, /"needs_clarification": null \| \{"eventId": string, "question": string\}\}$/);
+});
+
+/* ---------- official alert banner ---------- */
+const HEAT_ALERT = {
+  type: 'Heat Advisory', source: 'National Weather Service', severity: 'moderate', until: '20:00',
+  text: 'Heat index values up to 100 expected. Drink plenty of fluids and stay out of the sun when possible.',
+  url: 'https://alerts.weather.gov',
+};
+
+test('alert banner: full original text, agency and url, untouched', () => {
+  assert.deepEqual(alertBanners([HEAT_ALERT]), [{
+    title: 'Heat Advisory', text: HEAT_ALERT.text, source: 'National Weather Service',
+    severity: 'moderate', until: '20:00', url: 'https://alerts.weather.gov',
+  }]);
+  const long = 'x'.repeat(500);
+  assert.equal(alertBanners([{ type: 'Flood Watch', text: long, source: 'NWS' }])[0].text, long, 'never trimmed');
+  assert.equal(alertBanners([{ type: 'Flood Watch' }])[0].url, null, 'no url → no Details link');
+  assert.equal(alertBanners([{ type: 'X', url: 'javascript:alert(1)' }])[0].url, null, 'only http(s) links');
+  assert.deepEqual(alertBanners([]), []);
+  assert.deepEqual(alertBanners(undefined), []);
+});
+
+test('alert banner: present for every profile (runs warm, runs cold, sun-sensitive, calendar off)', async () => {
+  const hot = calm({ maxTemp: 96, maxFeelsLike: 100, maxUV: 10 });
+  const profiles = {
+    runsWarm: { profile: { offsetF: 10 }, events: [outdoor(hot)] },
+    runsCold: { profile: { offsetF: -10 }, events: [outdoor(hot)] },
+    sunSensitive: { profile: { sunSensitive: true }, events: [outdoor(hot)] },
+    calendarOff: { profile: { calendarAccess: false }, events: [] },
+  };
+  const aiAlertTile = workerOk(aiText({ headline: 'Heat advisory, so take it easy outside.', tiles: [{ type: 'alert', detail: 'Heat Advisory until 20:00' }], needs_clarification: null }));
+  for (const [name, o] of Object.entries(profiles)) {
+    const payload = payloadWith({ ...o, alerts: [HEAT_ALERT] });
+    const rules = evaluateRules(payload);
+    assert.deepEqual(alertBanners(payload.alerts), alertBanners([HEAT_ALERT]), `${name}: banner data`);
+    assert.ok(S.buildUserInput(payload, rules).safetyTiles.some((t) => t.type === 'alert'), `${name}: AI still gets the alert`);
+    for (const fetchImpl of [aiAlertTile, async () => { throw new TypeError('offline'); }]) {
+      const r = await S.runSuggest({ payload, ruleTiles: rules, url: 'https://w.test/suggest', fetchImpl });
+      assert.equal(r.alertBanner, true, `${name} (${r.source}): banner on`);
+      assert.ok(!r.tiles.some((t) => t.type === 'alert'), `${name} (${r.source}): no duplicate alert tile`);
+    }
+  }
+});
+
+test('alert banner: hiding the alert tile frees its slot for the next safety tile, AI input unchanged', () => {
+  const rules = ['alert', 'sun', 'heat', 'cold', 'wind'].map((type) => ({ type, detail: type, source: 'rule' }));
+  assert.deepEqual(S.mergeTiles(rules, []).map((t) => t.type), ['alert', 'sun', 'heat'], 'no banner: alert takes a slot');
+  assert.deepEqual(S.mergeTiles(rules, [], { alertBanner: true }).map((t) => t.type), ['sun', 'heat', 'cold'], 'banner: cold is not cut');
+  const payload = payloadWith({ alerts: [HEAT_ALERT] });
+  assert.deepEqual(S.buildUserInput(payload, rules).safetyTiles.map((t) => t.type), ['alert', 'sun', 'heat', 'cold', 'wind']);
+  assert.equal(S.hasAlertBanner(payload), true);
+  assert.equal(S.hasAlertBanner(payloadWith()), false);
+});
+
+test('cache namespace changes with the merge, not only the prompt', () => {
+  assert.notEqual(S.CACHE_VERSION, S.PROMPT_VERSION);
+  assert.ok(S.CACHE_VERSION.startsWith(S.PROMPT_VERSION));
 });

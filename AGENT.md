@@ -12,7 +12,7 @@
 A clickable, static web prototype that recreates the current iOS Weather app UI as a **base**, so we can demo a **new feature** on top of it.
 
 - Goal: show the feature in context, looking like the real app. Fidelity of look and feel matters more than real data.
-- Source of truth for the existing UI: `screenshots/IMG_0949–0953.PNG` (iPhone, 1320×2868 px = 440×956 pt).
+- Source of truth for the existing UI: `screenshots/IMG_0949–0953.PNG` (iPhone, 1320×2868 px = 440×956 pt). `screenshots/IMG_0954.jpg` is the reference for the official alert banner (Flood Watch card).
 - Data is **mock** for now (`data.js`). Real data can come later via an adapter.
 
 ### The feature we're prototyping
@@ -56,7 +56,7 @@ The demo is a whole phone: **lock screen → home screen → Weather or Calendar
 | `index.html` | Device: `#app-weather` screen (sky, `.pages`, toolbar), `#app-calendar`, `#home`, `#lock`, shared status bar, Dynamic Island, `.homebar` (home indicator). `.presenter` panel outside the device. |
 | `styles.css` | Weather UI styling. Uses `@property`-registered CSS vars (`--sky-top/mid/bot`, `--card`, `--wisp`, `--sun`) so the theme cross-fades between cities. |
 | `shell.css` | Lock/home screens, app open/close transitions, bottom sheets, Calendar app, presenter panel, and the frame-centering fix. Presenter styles use scoped tokens (`--pr-*` on `.presenter`): one accent (blue = selection/AI), amber = rules/warnings, green = pass, red = fail/destructive. Presenter class names are all `pr-` prefixed, because generic names like `.sky` and `.danger` already exist globally. |
-| `scenarios.js` | `SCENARIOS`: demo presets. Each = a `makeCity()` spec for the current-location page (or `null` = default LA) + that day's calendar events. These fixed forecasts are "the feed" for the demo. |
+| `scenarios.js` | `SCENARIOS`: demo presets. Each = a `makeCity()` spec for the current-location page (or `null` = default LA) + that day's calendar events. These fixed forecasts are "the feed" for the demo. `SCENARIOS[0]` (**Cold commute, warm afternoon**) is the default. Optional `profile` = onboarding answers (`calibration`, `clothingWeight`, `sunSensitive`, `feltAtF`, `calendarAccess`) applied via `BP.saveOnboarding` when the scenario loads (first run, Reset demo, presenter pick); never a hardcoded `offsetF`. Alerts may carry an optional `url` (Details link). |
 | `state.js` | UI glue over `BP`. `State.get()` → `{scenarioId, calendarAccess, clockMin, dismissed, prefs, onboarded, events, feedback}` (prefs/events/feedback read from `BP`). Mutators (`saveOnboarding`, `setPrefs`, `addFeedback`, `addEvent`, `removeEvent`, `setCalendarAccess`, `dismiss`, `reset`) call `BP` then notify `State.subscribe()` listeners. Demo-only bits (`scenarioId`, `calendarAccess`, `clockMin`, `dismissed`) live in `bp.demo.v1`. **Clock:** `simMin()`, `dayStartMin()`, `setClock(min)` (emits `{clock:{from,to}}`), `dayKeysteps()`; `CITIES[0] = BP.shiftCity(scenarioBaseCity(), simMin())`. `eventWindowFull(ev)` and `rateEvent(eventId, rating)` (feedback measured against the conditions *during* the event). `loadScenario(id)` resets the clock. **`briefingContext()` = the exact object sent to the LLM.** |
 | `shell.js` | `Shell.go(name)`; lock screen (time, date, Be Prepared notification; drag up or click to unlock; tap notification → Weather); home screen icons; home indicator and Esc → home; status-bar clock; first-run onboarding sheet in Weather: 4 one-tap steps → `BP.saveOnboarding({calibration, clothingWeight, sunSensitive})` (calibrated against current feels-like), then calendar permission. Fires a `screenchange` event on `document`. |
 | `calendar.js` | Calendar app: day timeline for today from `BP` events, now-line, add/edit/delete sheet with Indoor / Outdoor / Not sure. |
@@ -76,18 +76,19 @@ The demo is a whole phone: **lock screen → home screen → Weather or Calendar
   **AI history** view: unchanged. Open by default at ≥1100px wide; hidden ≤520px. |
 | `icons.js` | `WEATHER_ICONS` (cloud, sun, partly, moon, moon-cloud, rain), `UI_ICONS` (UI and section-label glyphs, plus `layers`, `umbrella`, `sunscreen`, `sparkle`), and `PREP_ICONS`, which maps every preset `icon` key (`alert`, `sun`, `heat`, `cold`, `snow`, `ice`, `layers`, `rain`, `wind`, `water`, `air`, `sparkles`) to an SVG. All drawn from scratch as inline SVG. |
 | `data.js` | `makeCity(spec)` builds the data shape; `CITIES` array (Los Angeles = real values from screenshots, plus 6 generated cities); `THEMES`; `DEFAULT_PREP`. |
-| `app.js` | Renders everything from `CITIES` with template strings, then wires up the interactions. `prepCard(c)` renders the Be Prepared card states (current-location page only); `renderPrepCard()` re-renders just that card; `esc()` HTML-escapes AI text. |
+| `app.js` | Renders everything from `CITIES` with template strings, then wires up the interactions. `alertBannerHTML(c)` renders the official alert banner(s) above the card; `prepCard(c)` renders the Be Prepared card states (current-location page only); `renderPrepCard()` re-renders just that card; `esc()` HTML-escapes AI text. |
 | `screenshots/` | Reference screenshots of the real app. Don't modify. |
 | `lib/presets.js` | **Be Prepared data layer.** Versioned tile presets (`PRESETS`), `SAFETY_CHECK_TYPES`, `rankTiles()`. |
 | `lib/comfort.js` | Pure functions: `computeOffset`, `deriveSunSensitive`, `getSunThreshold`, `applyOffset`. **Safety guardrail lives here.** |
 | `lib/storage.js` | localStorage wrapper for prefs, feedback and events, plus onboarding/feedback/event mutators and `buildPrefsContext()`. |
 | `tests/data-layer.test.js` | Node built-in test runner, no dependencies: `node --test 'tests/*.test.js'`. |
-| `lib/rules.js` | **Safety rules** (pure): `RULE_THRESHOLDS`, `summarizeWindow()` (forecast over an event's start→end), `evaluateRules(payload)` → rule tiles. Raw values only. |
+| `lib/rules.js` | **Safety rules** (pure): `RULE_THRESHOLDS`, `summarizeWindow()` (forecast over an event's start→end), `evaluateRules(payload)` → rule tiles. Raw values only. `alertBanners(alerts)` → banner data straight from the feed (http(s) `url` only). |
 | `lib/suggest.js` | **AI pipeline** (pure + one fetch): `PROMPT_VERSION`, `SYSTEM_PROMPT`, `buildUserInput()`, `validateAIResponse()` (JSON + number check), `mergeTiles()`, `fallbackHeadline()`, `runSuggest()`. |
 | `briefing.js` | Browser glue: payload → rules → `runSuggest` → card, lock-screen notification, `BP.lastResult`, `bp:suggest` event. Debounce, response cache, clarification buttons. |
-| `tests/pipeline.test.js` | 28 tests: rule thresholds and guardrail, event windows, number check, validation, merge, fallback with mocked fetch. |
+| `tests/pipeline.test.js` | 32 tests: rule thresholds and guardrail, event windows, number check, validation, merge, fallback with mocked fetch, alert banner (every profile, freed slot). |
+| `tests/scenarios.test.js` | 5 tests: default scenario, its profile runs cold from onboarding answers, its forecast shape, heat-advisory `url`. |
 | `lib/history.js` | **Persistent AI cache + generation history** (localStorage, never throws): `cacheKey/cacheGet/cacheSet/clearCache`, `recordRun/getHistory/clearHistory`, `evaluateRun()` (per-run checks), `estimateCostUSD()`. |
-| `tests/history.test.js` | 12 tests: exact-match cache, prompt-version invalidation, LRU bound, quota handling, corrupt storage, history bound, per-run checks, cost. |
+| `tests/history.test.js` | 13 tests: exact-match cache, prompt-version invalidation, LRU bound, quota handling, corrupt storage, history bound, per-run checks, cost. |
 | `lib/timeline.js` | **Simulated day** (pure): `computeKeysteps` (key moments), `nextKeystep`, `firedBetween`, `phoneStateAt` (Live Activity + check-ins at a time), `agoText`, `shiftCity` (forecast as seen at a later hour). |
 | `activity.js` | Phone UI for key moments: lock-screen Live Activity / check-in / thank-you cards + notification stack (`Activity.lockStackHTML()`), in-app banner, Dynamic Island live status. Ratings → `rateEvent()`. |
 | `tests/timeline.test.js` | 13 tests: keysteps, next/fired, phone state (live, check-ins, answered, dismissed), `agoText`, `shiftCity`, `explainOffset`. |
@@ -114,6 +115,7 @@ The demo is a whole phone: **lock screen → home screen → Weather or Calendar
 section.page
 ├── .scroller (vertical scroll, top mask so content fades under header)
 │   └── .content
+│       ├── alertBannerHTML() ← official alerts (page 0 only, whenever c.alerts is non-empty)
 │       ├── prepCard()        ← NEW FEATURE: "Be Prepared"
 │       ├── forecastCard()    ← hourly strip + 10-day list, 3 modes
 │       └── detailsHTML()     ← AQI, Wind compass, Moon, 2-col tile grid
@@ -137,6 +139,7 @@ section.page
     | Cold in heavy layers at 62°F | −10 (runs cold) |
     | Comfortable in a T-shirt at 55°F | +10 |
   - **No onboarding temperature** (older saved prefs): falls back to the old fixed too_hot +4 / just_right 0 / too_cold −4.
+  - **Labels:** the rating key `too_hot` is shown to users as **"Too warm"** everywhere (onboarding, check-in, banner, thank-you, presenter). Stored keys are unchanged.
   - **Feedback:** last 10 entries, ±1.5 each **only when the rating disagrees with the current model**. The prediction is `typicalRating(entry.feelsLikeF + base, clothing worn)`.
     - Too hot where we already predict hot adds 0.
     - Just right where we predict hot gives −1.5, and where we predict cold gives +1.5.
@@ -254,14 +257,21 @@ The site is static (to be hosted on Vercel), so the browser can't hold an API ke
 4. `needs_clarification` must name a real event id, otherwise it becomes `null`.
 5. **Number check:** every number with a unit or label (`°`, `°F`, `degrees`, `%`, `mph`, `UV`, `AQI`) in the headline, details, titles or question must be within ±1 of an input number **of the same unit**. Input numbers are grouped by key name: temp/feels → °, rain/humidity → %, wind/gust → mph, uv → UV, aqi → AQI. Numbers inside input strings count for their own unit; unitless ones (e.g. "heat index up to 100") count for any unit. Clock times and unitless numbers in the AI text aren't checked. **Any failure rejects the whole AI response.**
 
+**Official alert banner** (`alertBannerHTML` in `app.js`, data from `BP.alertBanners(c.alerts)`).
+- Its own card **above** Be Prepared on the current-location page, styled after `screenshots/IMG_0954.jpg`: filled warning triangle + bold title, the original text, the agency in muted gray, and a **Details** link when the alert has an http(s) `url`.
+- Renders whenever `alerts` is non-empty, straight from the feed: independent of prefs, feedback, calendar access and the AI result. Alert text never goes through the AI and is never trimmed.
+- The `alert` rule still fires, so the AI still gets it in `safetyTiles`. The card hides the duplicate `alert` tile (`mergeTiles(..., { alertBanner })`); it's removed **before** ranking, so its slot goes to the next tile and no other safety tile is cut. Results carry `alertBanner: true`; `evaluateRun` counts the banner as a kept safety tile.
+- Lock screen: an extra notification (title + agency, "until HH:MM") above the briefing (`Activity.lockStackHTML`).
+- **Cache namespace:** `BP.CACHE_VERSION` (`v1/m2`) = prompt version + merge version, so cached results from before the banner (with an alert tile) aren't reused.
+
 **Merge.** Rule tiles plus valid AI tiles, one per type:
 - If the AI wrote a tile of the same type as a rule tile, the rule tile **stays** but takes the AI's detail (`aiDetail: true`).
 - For AI tiles of the same type, the first wins.
 - Then `rankTiles()`: rank order, max 3. Safety ranks 1–2, so if 4+ rule tiles fire, the lowest-ranked is cut.
 
-**Fallback.** Used on no URL, network error, timeout (20 s client-side), Worker error, invalid JSON, invalid shape, number-check failure, or truncation (`stopReason: "max_tokens"`). The card shows the rule tiles plus `fallbackHeadline()` (payload numbers only), looks identical to an AI result, and shows no error to the user. `reason` records why.
+**Fallback.** Used on no URL, network error, timeout (20 s client-side), Worker error, invalid JSON, invalid shape, number-check failure, or truncation (`stopReason: "max_tokens"`). The card shows the rule tiles plus `fallbackHeadline()` (payload numbers only) and a small muted **"Basic forecast advice"** line. No error or technical reason is shown to the user; `reason` is recorded and shown in the presenter only.
 
-**`BP.lastResult`:** `{ promptVersion, source: "ai"|"fallback", reason, headline, tiles[{type, title?, detail, source: "rule"|"ai", aiDetail?}], needs_clarification, usage, latencyMs, stopReason, raw, cached, cachedAt, at }`. `cached: true` means it came from the persistent cache (no Worker call).
+**`BP.lastResult`:** `{ promptVersion, source: "ai"|"fallback", reason, alertBanner, headline, tiles[{type, title?, detail, source: "rule"|"ai", aiDetail?}], needs_clarification, usage, latencyMs, stopReason, raw, cached, cachedAt, at }`. `cached: true` means it came from the persistent cache (no Worker call).
 
 **Card states** (`prepCard`):
 
@@ -272,7 +282,7 @@ The site is static (to be hosted on Vercel), so the browser can't hold an API ke
 | Normal | Headline + up to 3 tiles |
 | Nothing needed | Headline only |
 | Needs clarification | The question as the headline, with **Indoors** / **Outdoors** buttons. A tap runs `State.addEvent({...ev, setting})` (via `BP.addEvent`), which re-runs the pipeline |
-| Fallback | Same look as Normal |
+| Fallback | Same as Normal, plus a small muted "Basic forecast advice" line at the bottom. The AI path shows no label. |
 
 Only the current-location page (index 0) shows the card.
 
@@ -371,15 +381,16 @@ Only the current-location page (index 0) shows the card.
 - Phone shell: lock screen with Be Prepared notification, home screen (Weather + Calendar), app transitions, home indicator.
 - Calendar app with day timeline and add/edit/delete events tagged Indoor / Outdoor / Not sure (stored via `BP`).
 - Onboarding (how today feels → what you're wearing now → sunburns easily → calendar permission), saved with `BP.saveOnboarding`. Clothing-aware comfort baseline.
-- 4 demo scenarios (typical LA day, beach + heat advisory, rainy commute, ambiguous events) and a presenter panel: profile controls, simulated feedback (shows `offsetF` learning), live `briefingContext()`.
+- 5 demo scenarios (cold commute + warm afternoon [default, profile runs cold], typical LA day, beach + heat advisory, rainy commute, ambiguous events) and a presenter panel: profile controls, simulated feedback (shows `offsetF` learning), live `briefingContext()`.
 - **Suggest Worker** (`worker/`): locked-down Anthropic proxy with 18 passing tests. Deployed. Repo changes are pending redeploy (see the Worker section).
-- **Be Prepared pipeline:** event-window payload, safety rules, prompt v1, validation + unit-aware number check, merge, fallback, card states, clarification flow, presenter "What the AI returned". 28 pipeline tests. Verified end-to-end in headless Chrome against the live Worker, both AI and fallback paths.
+- **Be Prepared pipeline:** event-window payload, safety rules, prompt v1, validation + unit-aware number check, merge, fallback, card states, clarification flow, presenter "What the AI returned". 32 pipeline tests. Verified end-to-end in headless Chrome against the live Worker, both AI and fallback paths.
+- **Official alert banner** above Be Prepared (plus lock-screen mirror), independent of profile/AI; no duplicate alert tile, no freed-slot loss.
+- Fallback briefings are labelled "Basic forecast advice"; "Too hot" is shown as "Too warm".
 - **AI cache + history:** persistent exact-input cache, Regenerate, presenter AI history view with per-run checks and Export JSON. 12 tests; verified in the browser (a reload served from cache with 0 Worker calls).
 
 **Open / ideas**
 - [ ] Consider structured outputs (`output_config.format` with a JSON schema) in the Worker to remove `invalid_json` failures entirely; check Haiku 5.5 support first.
 - [ ] Optional: rate limiting on the Worker (the Origin check alone doesn't stop scripts).
-- [ ] Show `alerts` in the Weather UI (the real app shows a severe-weather card at the top).
 - [ ] Eval script: golden cases run against the proxy → pass rate, latency, cost. Can read the presenter's **Export JSON** (`runs[].input` / `result` / `checks`).
 - [ ] Optionally make Be Prepared more compact so Conditions stays visible on first load.
 - [ ] Map and Locations-list buttons are not implemented.
@@ -420,10 +431,22 @@ Only the current-location page (index 0) shows the card.
 | 2026-11-29 | Post-event check-in is a Live Activity (lock screen + Dynamic Island) that turns into the rating prompt, plus an in-app banner | Matches iOS patterns; rating right after the event gives feedback measured against the conditions *during* it. |
 | 2026-11-29 | Simulated time never changes the date | Requested: dates always show the real today. |
 | 2026-11-29 | Comfort offset is its own top block with Calibration history; User profile collapses after onboarding | Feedback changes the offset, so the offset (and why) is the important readout; profile answers are set-once. |
+| 2026-11-29 | Official alerts are a banner above Be Prepared, not a tile; the `alert` rule stays for the AI | Alerts must show for everyone, with the agency's exact wording, regardless of profile or AI. Hiding the tile before ranking means the banner never costs another safety tile its slot. |
+| 2026-11-29 | Fallback briefings show "Basic forecast advice" | Honest about the lower-quality path without exposing technical reasons; the reason stays in the presenter. Replaces "fallback looks identical". |
+| 2026-11-29 | User-facing "Too hot" → "Too warm"; stored key stays `too_hot` | Friendlier, matches onboarding copy; saved feedback and tests keep working. |
+| 2026-11-29 | Default scenario is "Cold commute, warm afternoon"; scenarios can carry onboarding answers (`profile`) | Shows the cold/warm swing of a typical LA November day. "Runs cold" can't be produced by onboarding at 44°F (everyone is cold), so the profile is an earlier reading (cold in medium clothes at 64°F → −6) saved through `BP.saveOnboarding`, not a hardcoded offset. Side effect: the onboarding sheet no longer appears on first run (use Replay onboarding). No scenario version existed, so this is noted in the changelog. |
 | 2026-11-29 | Preston's repo is the source of truth; Ale's repo is a mirror (push to both, fetch from Preston's) | Preston's Vercel project deploys from his repo; Ale keeps a copy (and GitHub Pages) on his own account. |
 
 ## 7. Changelog
 Newest first. Format: `YYYY-MM-DD — who/where — what changed`.
+
+- 2026-11-29 — Claude Code (Mac) — Alert banner, fallback label, "Too warm", cold-commute scenario:
+  - Official alert banner above Be Prepared (`alertBannerHTML`, `BP.alertBanners`, styles in `styles.css`, `alertFill`/`chevron` icons) + lock-screen alert notification. Heat advisory fixture has `url: https://alerts.weather.gov`.
+  - `mergeTiles(..., { alertBanner })` drops the alert tile before ranking; results carry `alertBanner`; `evaluateRun` treats the banner as kept. Cache key now uses `BP.CACHE_VERSION` (`v1/m2`).
+  - Fallback card shows "Basic forecast advice".
+  - "Too hot" → "Too warm" in check-in, banner, thank-you and presenter labels (keys unchanged).
+  - **Scenario data changed (no version existed):** new default `cold-commute` scenario with an onboarding `profile` (runs cold, −6); scenarios load their `profile` on first run / Reset / pick. Existing browsers keep their saved scenario until Reset demo.
+  - Tests: +4 pipeline, +1 history, new `tests/scenarios.test.js` (5). 90 + 18 worker passing. Verified over http against the live Worker (AI + fallback paths, lock screen).
 
 - 2026-11-29 — Claude Code (Mac) — Key moments, Live Activity, calibration history:
   - New `lib/timeline.js` (keysteps, phone state, `shiftCity`), `activity.js` (lock-screen Live Activity / check-in / notifications, in-app banner, Dynamic Island) and `tests/timeline.test.js`.

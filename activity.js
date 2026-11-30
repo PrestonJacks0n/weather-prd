@@ -12,7 +12,7 @@ const Activity = (() => {
 
   const RATINGS = [
     ['too_cold', 'Too cold', PREP_ICONS.cold], ['just_right', 'Just right', S24('<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.8 2.8L16 10"/>')],
-    ['too_hot', 'Too hot', PREP_ICONS.heat], ['got_burned', 'Got burned', UI_ICONS.sunscreen],
+    ['too_hot', 'Too warm', PREP_ICONS.heat], ['got_burned', 'Got burned', UI_ICONS.sunscreen],
   ];
   const RATING_LABEL = Object.fromEntries(RATINGS.map(([k, t]) => [k, t]));
   const CLOSE = S24('<path d="M7 7l10 10M17 7 7 17"/>');
@@ -91,11 +91,25 @@ const Activity = (() => {
     </button>`;
   }
 
-  /** Everything below the lock-screen clock: Live Activity / check-ins, then notifications. */
+  /** Official alerts mirrored on the lock screen: title + issuing agency, straight from the feed. */
+  function alertNotifs() {
+    return BP.alertBanners(CITIES[0].alerts).map((a) => `<button class="notif notif-alert" data-open="weather">
+      ${APP_ICONS.weather}
+      <span class="notif-body">
+        <span class="notif-head"><b>Weather</b><span>${a.until ? `until ${esc(a.until)}` : 'now'}</span></span>
+        <span class="notif-title">${UI_ICONS.alertFill}${esc(a.title)}</span>
+        <span class="notif-text">${esc(a.source)}</span>
+      </span>
+    </button>`).join('');
+  }
+
+  /** Everything below the lock-screen clock: Live Activity, official alerts, check-ins, then notifications. */
   function lockStackHTML() {
     const { live, checkins } = phone();
     const cards = [];
     if (live) cards.push(liveCard(live));
+    const alerts = alertNotifs();
+    if (alerts) cards.push(alerts);
     checkins.slice(0, live ? 1 : 2).forEach((c) => cards.push(checkinCard(c)));
     return `<div class="lock-stack">${cards.join('')}${briefingNotif()}</div>`;
   }

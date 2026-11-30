@@ -8,8 +8,55 @@
 //
 // Event shape: { title, location, start: 'HH:MM', end: 'HH:MM', setting: 'indoor' | 'outdoor' | 'unknown' }
 // Times are 24h on today's date, matching the app's 24h clock.
+//
+// Optional `profile`: the onboarding answers this scenario's user gave, applied with
+// BP.saveOnboarding (never by writing offsetF) whenever the scenario loads: first run, Reset demo,
+// or picking it in the presenter. `feltAtF` is the feels-like the "Felt" answer was given at
+// (an earlier day's reading); `calendarAccess` is the onboarding calendar answer.
+// Scenarios without a profile keep whatever profile is already saved.
+//
+// Alerts may carry an optional `url` (shown as a "Details" link on the alert banner).
+//
+// SCENARIOS[0] is the default (first run and Reset demo).
 
 const SCENARIOS = [
+  {
+    id: 'cold-commute',
+    label: 'Cold commute, warm afternoon',
+    desc: '44° walk to campus, 70° lunch on the patio, cool walk home. Profile runs cold',
+    profile: { calibration: 'too_cold', clothingWeight: 'medium', sunSensitive: false, feltAtF: 64, calendarAccess: true },
+    city: {
+      name: 'Los Angeles', kind: 'clear', seed: 61,
+      temp: 46, condition: 'Sunny', hi: 72, lo: 44, nowHour: 7, nowMinute: 30, wind: 3,
+      sunriseH: 7, sunsetH: 17,
+      //            7   8   9  10  11  12  13  14  15  16  17  18  19  20  21  22  23   0   1   2   3   4   5   6
+      hourlyTemps: [46, 49, 53, 58, 63, 68, 71, 72, 70, 66, 61, 54, 51, 50, 49, 48, 47, 46, 45, 45, 44, 44, 44, 45],
+      hourlyPops: Array(24).fill(0),
+      hourlyWind: [3, 3, 4, 4, 5, 5, 6, 6, 6, 5, 5, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3],
+      // [lo, hi, icon, pop, rain, wmin, wmax]
+      daily: [
+        [44, 72, 'sun', 0, '0″', 2, 7], [46, 73, 'sun', 0, '0″', 2, 6], [47, 71, 'partly', 0, '0″', 3, 8],
+        [48, 69, 'partly', 10, '0″', 3, 9], [49, 68, 'cloud', 10, '0″', 4, 9], [47, 70, 'sun', 0, '0″', 2, 7],
+        [46, 72, 'sun', 0, '0″', 2, 6], [45, 71, 'sun', 0, '0″', 2, 6], [46, 69, 'partly', 0, '0″', 3, 8],
+        [47, 68, 'partly', 10, '0″', 3, 8],
+      ],
+      details: {
+        uv: { value: 5, label: 'Moderate', desc: 'Use sun protection 11:00-14:00.' },
+        feels: { value: 44, desc: 'Cold start; it warms up quickly by midday.' },
+        wind: { speed: 3, gusts: 7, deg: 40, dir: 'NE' },
+        humidity: { value: 38, dew: 30 },
+        averages: { diff: 3, today: 72, avg: 69 },
+        precip: { value: '0″', desc: 'None expected in the next 10 days.' },
+        visibility: { value: '10 mi', desc: 'Perfectly clear view.' },
+      },
+    },
+    events: [
+      { title: 'Walk to campus', location: 'Westwood', start: '08:00', end: '08:30', setting: 'outdoor' },
+      { title: 'Class', location: 'Anderson School', start: '09:00', end: '12:00', setting: 'indoor' },
+      { title: 'Lunch on the patio', location: 'Campus café', start: '13:00', end: '14:00', setting: 'outdoor' },
+      { title: 'Walk home', location: 'Westwood', start: '17:30', end: '18:15', setting: 'outdoor' },
+    ],
+  },
   {
     id: 'la-today',
     label: 'Typical LA day',
@@ -33,6 +80,7 @@ const SCENARIOS = [
       alerts: [{
         type: 'Heat Advisory', source: 'National Weather Service', severity: 'moderate', until: '20:00',
         text: 'Heat index values up to 100 expected. Drink plenty of fluids and stay out of the sun when possible.',
+        url: 'https://alerts.weather.gov',
       }],
       details: {
         uv: { value: 10, label: 'Very High', desc: 'Use sun protection 10:00-16:00.' },

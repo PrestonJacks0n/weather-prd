@@ -59,6 +59,8 @@
 .notif-head { display: flex; justify-content: space-between; font-size: 13px; }
 .notif-head span { color: rgba(255,255,255,.6); }
 .notif-title { font-size: 15px; font-weight: 600; }
+.notif-alert .notif-title { display: flex; align-items: center; gap: 5px; }
+.notif-alert .notif-title svg { width: 15px; height: 15px; flex: none; }
 .notif-text {
   font-size: 15px; line-height: 20px; color: rgba(255,255,255,.9);
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;

@@ -259,6 +259,26 @@ svg { display: block; }
 .prep-title { font-size: 15px; line-height: 19px; font-weight: 600; }
 .prep-detail { font-size: 13px; line-height: 17px; color: var(--secondary); }
 
+.prep-note { font-size: 13px; line-height: 16px; color: var(--secondary); margin: 12px 0 0; }
+
+/* ---------- official alert banner (above Be Prepared; reference: screenshots/IMG_0954.jpg) ---------- */
+.alert-card {
+  padding: 18px 16px 14px;
+  background: linear-gradient(rgba(8,10,34,.32), rgba(8,10,34,.32)), var(--card);
+}
+.alert-title { display: flex; align-items: center; gap: 8px; font-size: 22px; line-height: 26px; font-weight: 700; letter-spacing: -.2px; margin: 0; }
+.alert-title svg { width: 22px; height: 22px; flex: none; }
+.alert-text { font-size: 17px; line-height: 22px; font-weight: 400; margin: 8px 0 0; }
+.alert-foot { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 14px; }
+.alert-source { font-size: 15px; line-height: 20px; color: rgba(235,235,245,.5); }
+.alert-link {
+  display: inline-flex; align-items: center; gap: 4px; flex: none;
+  font-size: 15px; line-height: 20px; font-weight: 600; color: #fff; text-decoration: none;
+}
+.alert-link svg { width: 8px; height: 12px; opacity: .7; }
+.alert-link:active { opacity: .6; }
+.alert-link:focus-visible { outline: 2px solid #fff; outline-offset: 2px; border-radius: 4px; }
+
 /* be prepared: states */
 .prep .prep-head, .prep .prep-items { transition: opacity .25s ease; }
 .prep.is-updating .prep-head, .prep.is-updating .prep-items { opacity: .55; }
@@ -356,6 +376,7 @@ svg { display: block; }
 /* ---------- accessibility ---------- */
 @media (prefers-reduced-transparency: reduce) {
   .card, .tile { backdrop-filter: none; -webkit-backdrop-filter: none; background: color-mix(in srgb, var(--card) 100%, #24489a); }
+  .alert-card { background: #1d2140; }
   .glass { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(40, 80, 160, .95); }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -132,3 +132,9 @@ test('cost estimate: null without usage', () => {
   assert.equal(H.estimateCostUSD(null), null);
   assert.equal(H.estimateCostUSD({ input_tokens: 1e6, output_tokens: 1e6 }), 0.60);
 });
+
+test('evaluateRun: an alert shown as the banner counts as a kept safety tile', () => {
+  const inp = input({ alerts: [{ type: 'Heat Advisory' }], safetyTiles: [{ type: 'alert', detail: 'a' }, { type: 'sun', detail: 's' }] });
+  const tiles = [{ type: 'sun', detail: 's', source: 'rule' }];
+  assert.equal(status(H.evaluateRun(inp, aiResult({ tiles, alertBanner: true })), 'safety_kept'), 'pass');
+});

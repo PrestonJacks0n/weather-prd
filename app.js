@@ -131,7 +131,8 @@ function forecastCard(c, idx) {
 // c.prep is set by briefing.js:
 //   { status: 'loading' }                                   → skeleton (first run)
 //   { status: 'ready', headline, tiles, needsClarification, updating }
-// Fallback (rules only) uses the same 'ready' shape, so it looks identical by design.
+//   source: 'ai' | 'fallback'. A fallback (rules only) adds a small muted "Basic forecast advice" line;
+//   the technical reason stays in the presenter.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
 function prepTileHTML(t) {
@@ -141,6 +142,23 @@ function prepTileHTML(t) {
         <span class="prep-title">${esc(t.type === 'other' ? t.title : preset.title)}</span>
         <span class="prep-detail">${esc(t.detail)}</span>
       </div>`;
+}
+
+/* ---------- official alert banner (sits ABOVE Be Prepared) ---------- */
+// Rendered straight from the feed (c.alerts via BP.alertBanners): never from prefs, feedback,
+// calendar access or the AI result, and never through the AI. Not part of the 3-tile cap.
+function alertBannerHTML(c) {
+  const list = BP.alertBanners(c.alerts);
+  if (!list.length) return '';
+  return `<div class="alert-banners">${list.map((a) => `
+    <div class="card alert-card" role="alert">
+      <h2 class="alert-title">${UI_ICONS.alertFill}<span>${esc(a.title)}</span></h2>
+      ${a.text ? `<p class="alert-text">${esc(a.text)}</p>` : ''}
+      <div class="alert-foot">
+        <span class="alert-source">${esc(a.source)}</span>
+        ${a.url ? `<a class="alert-link" href="${esc(a.url)}" target="_blank" rel="noopener noreferrer">Details${UI_ICONS.chevron || ''}</a>` : ''}
+      </div>
+    </div>`).join('')}</div>`;
 }
 
 function prepCard(c) {
@@ -162,6 +180,7 @@ function prepCard(c) {
       <button data-clarify="outdoor" data-event="${esc(nc.eventId)}">Outdoors</button>
     </div>` : ''}
     ${tiles.length ? `<div class="prep-items" style="--n:${tiles.length}">${tiles.map(prepTileHTML).join('')}</div>` : ''}
+    ${p.source === 'fallback' ? '<p class="prep-note">Basic forecast advice</p>' : ''}
   </div>`;
 }
 
@@ -331,7 +350,7 @@ function detailsHTML(c) {
 function pageHTML(c, idx) {
   return `<section class="page" data-idx="${idx}">
     <div class="scroller">
-      <div class="content">${idx === 0 ? prepCard(c) : ''}${forecastCard(c, idx)}${detailsHTML(c)}</div>
+      <div class="content">${idx === 0 ? alertBannerHTML(c) + prepCard(c) : ''}${forecastCard(c, idx)}${detailsHTML(c)}</div>
     </div>
     <header class="header">
       <h1 class="city">${c.name}</h1>

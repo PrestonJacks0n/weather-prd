@@ -19,12 +19,24 @@ const State = (() => {
   };
   const writeDemo = (d) => { try { localStorage.setItem(DEMO_KEY, JSON.stringify(d)); } catch { /* blocked storage */ } };
 
-  // First run in this browser: seed the default scenario's events.
+  // A scenario's onboarding answers (scenarios.js `profile`), saved the normal way: BP.saveOnboarding
+  // derives offsetF from them. Returns the calendar answer (or the current one if there's no profile).
+  const applyProfile = (sc, calendarAccess) => {
+    const p = sc.profile;
+    if (!p) return calendarAccess;
+    BP.saveOnboarding({ calibration: p.calibration, clothingWeight: p.clothingWeight, sunSensitive: p.sunSensitive }, p.feltAtF);
+    return typeof p.calendarAccess === 'boolean' ? p.calendarAccess : calendarAccess;
+  };
+  const freshDemo = () => {
+    seedEvents(SCENARIOS[0]);
+    return { scenarioId: SCENARIOS[0].id, calendarAccess: applyProfile(SCENARIOS[0], null), clockMin: null, dismissed: [] };
+  };
+
+  // First run in this browser: the default scenario's events and profile.
   let demo = readDemo();
   if (!demo) {
-    demo = { scenarioId: SCENARIOS[0].id, calendarAccess: null, clockMin: null, dismissed: [] };
+    demo = freshDemo();
     writeDemo(demo);
-    seedEvents(SCENARIOS[0]);
   }
   demo = { clockMin: null, dismissed: [], ...demo }; // older saved demo state
 
@@ -48,6 +60,8 @@ const State = (() => {
     },
     subscribe(fn) { subs.add(fn); return () => subs.delete(fn); },
 
+    /** Apply a scenario's onboarding profile (if it has one). Silent: the caller emits. */
+    applyScenarioProfile(sc) { const cal = applyProfile(sc, demo.calendarAccess); if (cal !== demo.calendarAccess) { demo = { ...demo, calendarAccess: cal }; writeDemo(demo); } },
     setDemo(patch, { silent = false } = {}) { demo = { ...demo, ...patch }; writeDemo(demo); if (!silent) emit({ demo: patch }); },
     notify(what) { emit(what); },
     dismiss(id) { if (!demo.dismissed.includes(id)) this.setDemo({ dismissed: [...demo.dismissed, id] }); },
@@ -69,9 +83,8 @@ const State = (() => {
 
     reset() {
       BP.resetAll();
-      demo = { scenarioId: SCENARIOS[0].id, calendarAccess: null, clockMin: null, dismissed: [] };
+      demo = freshDemo();
       writeDemo(demo);
-      seedEvents(SCENARIOS[0]);
       applyScenarioCity();
       if (typeof renderWeather === 'function') renderWeather();
       emit({ reset: true });
@@ -98,10 +111,11 @@ function applyScenarioCity() {
 applyScenarioCity(); // runs before app.js renders
 
 // Switch scenario: new forecast + that scenario's calendar events, clock back to its start.
-// Prefs and feedback are kept.
+// Feedback is kept. Prefs are kept too, unless the scenario has its own onboarding `profile`.
 function loadScenario(id) {
   const sc = scenarioById(id);
   seedEvents(sc);
+  State.applyScenarioProfile(sc);
   State.setDemo({ scenarioId: sc.id, clockMin: null, dismissed: [] }, { silent: true });
   applyScenarioCity();                  // CITIES[0] must update before anyone re-renders
   if (typeof renderWeather === 'function') renderWeather();
