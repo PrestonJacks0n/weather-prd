@@ -484,9 +484,9 @@ const Presenter = (() => {
     const title = t.type === 'other' ? t.title : (BP.PRESETS.types[t.type] || BP.PRESETS.types.other).title;
     const src = t.source === 'rule' || t.source === 'comfort' ? 'rule' : 'ai';
     const kind = t.source === 'comfort' ? 'Comfort' : 'Rule';
-    const tag = src === 'rule' && t.aiDetail ? `${kind} · AI wording` : src === 'rule' ? kind : 'AI';
+    const tag = src === 'rule' && (t.aiDetail || t.aiMore) ? `${kind} · AI wording` : src === 'rule' ? kind : 'AI';
     return `<li><span class="pr-tile-ico ${src}" aria-hidden="true">${PREP_ICONS[t.type] || PREP_ICONS.sparkles}</span>
-      <span><span class="pr-tile-top"><b>${esc(title)}</b><i class="pr-tag ${src}">${esc(tag)}</i></span><span class="pr-tile-detail">${esc(t.detail)}</span></span></li>`;
+      <span><span class="pr-tile-top"><b>${esc(title)}</b><i class="pr-tag ${src}">${esc(tag)}</i></span><span class="pr-tile-detail">${esc(t.detail)}</span>${t.more ? `<span class="pr-tile-detail pr-tile-more" title="Details sheet text">${esc(t.more)}</span>` : ''}</span></li>`;
   };
   const outputHTML = (r) => `
     ${r.reason ? `<p class="pr-callout warn">${ico('warn')}<span>Fell back to rules: <b>${esc(r.reason)}</b></span></p>` : ''}

@@ -29,7 +29,7 @@ const Activity = (() => {
     const tiles = BP.evaluateRules({ profile: { sunSensitive: s().prefs.sunSensitive }, alerts: [], today: {}, events: [{ ...ev, past: false, window }] });
     return { window, tiles: BP.rankTiles(tiles) };
   }
-  const shortDetail = (t) => t.detail.replace(/ during .*$/, '').replace(/ today$/, '');
+  const shortDetail = (t) => t.key || t.detail.replace(/ (at \d\d:\d\d|today)$/, ''); // rule tiles carry `key` ("UV 10")
 
   /* ---------- cards ---------- */
   function liveCard(ev) {

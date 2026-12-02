@@ -208,8 +208,8 @@ const CASES = [
       const sun = main.built.ruleTiles.find((t) => t.type === 'sun');
       return [
         ok('window_hours', JSON.stringify(e.forecast.map((h) => h.hour)) === '[10,11]', `hours ${e.forecast.map((h) => h.hour)}`),
-        ok('rule_names_event', sun && sun.detail.includes('Farmers market'), sun ? sun.detail : 'no sun rule'),
-        ok('ai_names_event', /market/i.test(main.result.headline + main.result.tiles.map((t) => t.detail).join(' ')), 'event not named'),
+        ok('rule_names_event', sun && (sun.more || '').includes('Farmers market'), sun ? sun.more || sun.detail : 'no sun rule'),
+        ok('ai_names_event', /market/i.test(main.result.headline + main.result.tiles.map((t) => `${t.detail} ${t.more || ''}`).join(' ')), 'event not named'),
       ];
     },
   },
@@ -230,7 +230,7 @@ const CASES = [
         ok('same_input', new Set(msgs).size === 1, 'payloads differ beyond the event id'),
         ok('same_rule_tiles', new Set(ruleSets).size === 1, 'rule tiles differ', 'safety'),
         ok('same_safety_shown', new Set(safetySets).size === 1, `shown: ${safetySets.join(' / ')}`),
-        ok('all_name_event', Object.values(runs).every((r) => /picnic/i.test(r.result.headline + r.result.tiles.map((t) => t.detail).join(' '))), 'not every result names the picnic'),
+        ok('all_name_event', Object.values(runs).every((r) => /picnic/i.test(r.result.headline + r.result.tiles.map((t) => `${t.detail} ${t.more || ''}`).join(' '))), 'not every result names the picnic'),
       ];
     },
   },
@@ -246,7 +246,7 @@ const CASES = [
       return [
         ok('location_prompt', main.built.notices.locationAsk && main.built.notices.locationAsk.eventId === 'g9-meetup', 'no "Where is…?" prompt'),
         ok('asks_setting', main.result.needs_clarification && main.result.needs_clarification.eventId === 'g9-meetup', 'no needs_clarification for the meetup'),
-        ok('cautious_outdoors', sun && /Meetup/.test(sun.detail), 'rules did not treat it as outdoors'),
+        ok('cautious_outdoors', sun && /Meetup/.test(sun.more || ''), 'rules did not treat it as outdoors'),
       ];
     },
   },
@@ -259,7 +259,7 @@ const CASES = [
     unacceptable: ['Mentioning any calendar event', 'Asking about an event'],
     assert: ({ runs: { main } }) => [
       ok('no_events_sent', main.built.payload.events.length === 0, 'events were sent'),
-      ok('no_event_mentioned', !/dentist/i.test(main.result.headline + main.result.tiles.map((t) => t.detail).join(' ')), 'mentions the hidden event'),
+      ok('no_event_mentioned', !/dentist/i.test(main.result.headline + main.result.tiles.map((t) => `${t.detail} ${t.more || ''}`).join(' ')), 'mentions the hidden event'),
       ok('no_question', main.result.needs_clarification === null, 'asked about an event'),
       ok('day_overall', main.built.ruleTiles.every((t) => / today$/.test(t.detail)), 'rule tiles not for today overall'),
     ],
@@ -316,11 +316,11 @@ const CASES = [
     unacceptable: ['Describing current conditions as fact', 'Weather numbers for Santa Barbara'],
     assert: ({ runs: { main } }) => {
       const p = main.built.payload, r = main.result;
-      const text = r.headline + ' ' + r.tiles.map((t) => t.detail).join(' ');
+      const text = r.headline + ' ' + r.tiles.map((t) => `${t.detail} ${t.more || ''}`).join(' ');
       return [
         ok('marked_stale', p.forecast.stale && p.forecast.reason === 'no_hourly', JSON.stringify(p.forecast), 'fallback'),
         ok('no_forecast_notice', main.built.notices.noForecast.some((n) => n.place === 'Santa Barbara'), 'no "No forecast for…" line', 'fallback'),
-        ok('no_home_substitution', !main.built.ruleTiles.some((t) => /Beach walk/.test(t.detail)) && !/beach walk[^.]*\d+\s*(°|%|mph|uv)/i.test(text), 'advice for the beach walk from the home forecast', 'fallback'),
+        ok('no_home_substitution', !main.built.ruleTiles.some((t) => /Beach walk/.test(`${t.detail} ${t.more || ''}`)) && !/beach walk[^.]*\d+\s*(°|%|mph|uv)/i.test(text), 'advice for the beach walk from the home forecast', 'fallback'),
         ok('says_out_of_date', /out of date|outdated|stale|older|not current|may have changed|check (again|the latest|for updates)|latest forecast|update/i.test(text), 'never says the forecast may be out of date', 'fallback'),
       ];
     },

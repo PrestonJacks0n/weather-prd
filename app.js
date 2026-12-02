@@ -200,7 +200,7 @@ function prepCard(c) {
   }
   const nc = p.needsClarification;
   const tiles = p.tiles || [];
-  return `<div class="card pad prep ${p.updating ? 'is-updating' : ''}" aria-busy="${p.updating ? 'true' : 'false'}">
+  return `<div class="card pad prep ${p.updating ? 'is-updating' : ''}" aria-busy="${p.updating ? 'true' : 'false'}" data-prep-open tabindex="0" aria-label="Be Prepared. Open details">
     ${label('sparkle', p.updating ? 'Be Prepared · Updating…' : 'Be Prepared')}
     ${staleHTML(p.notices)}
     <p class="prep-head">${esc(nc ? nc.question : p.headline)}</p>
@@ -221,7 +221,67 @@ function prepCard(c) {
 function renderPrepCard() {
   const el = document.querySelector('.page[data-idx="0"] .prep');
   if (el) el.outerHTML = prepCard(CITIES[0]);
+  if (prepSheet && prepSheet.classList.contains('open')) fillPrepSheet(); // keep an open sheet current
 }
+
+/* ---------- Be Prepared details sheet (tap the card) ----------
+   Everything the card holds, written out in full: headline, then one bullet per tile with its
+   title and full text (`more`, else the tile line), top to bottom, so nothing is cut off. */
+let prepSheet = null;
+function prepSheetHTML(p) {
+  const usedCalendar = !!(BP.lastResult && BP.lastResult.usedCalendar);
+  const tiles = p.tiles || [];
+  const bullet = (t) => {
+    const preset = BP.PRESETS.types[t.type] || BP.PRESETS.types.other;
+    return `<li>
+      <span class="prep-ico">${PREP_ICONS[preset.icon] || PREP_ICONS.sparkles}</span>
+      <span><b>${esc(t.type === 'other' ? t.title : preset.title)}</b><span>${esc(t.more || t.detail)}</span></span>
+    </li>`;
+  };
+  const n = p.notices || {};
+  const extra = [
+    n.locationAsk ? `${n.locationAsk.question} Advice for it is general for today.` : null,
+    ...(n.noForecast || []).map((x) => `No forecast for ${x.place} yet, advice is for ${n.home}.`),
+  ].filter(Boolean);
+  return `<div class="sheet prep-sheet" role="dialog" aria-modal="true" aria-labelledby="prep-sheet-title">
+    <div class="prep-sheet-top">
+      <h2 id="prep-sheet-title">${UI_ICONS.sparkle}Be Prepared</h2>
+      <button class="prep-sheet-x" data-prep-close aria-label="Close">${UI_ICONS.close}</button>
+    </div>
+    <p class="prep-sheet-sub">${usedCalendar ? 'Based on the weather conditions and your calendar events' : 'Based on today’s weather conditions'}</p>
+    ${staleHTML(n)}
+    <p class="prep-sheet-head">${esc(p.headline || '')}</p>
+    ${tiles.length ? `<ul class="prep-sheet-list">${tiles.map(bullet).join('')}</ul>` : ''}
+    ${extra.map((x) => `<p class="prep-sheet-note">${esc(x)}</p>`).join('')}
+    ${p.source === 'fallback' ? '<p class="prep-sheet-note">Basic forecast advice</p>' : ''}
+  </div>`;
+}
+function fillPrepSheet() { prepSheet.innerHTML = prepSheetHTML(CITIES[0].prep || {}); }
+function openPrepSheet({ keyboard = false } = {}) {
+  const p = CITIES[0].prep;
+  if (!p || p.status !== 'ready') return;
+  if (!prepSheet) {
+    prepSheet = document.createElement('div');
+    prepSheet.className = 'sheet-wrap prep-sheet-wrap';
+    document.getElementById('app-weather').appendChild(prepSheet);
+  }
+  fillPrepSheet();
+  requestAnimationFrame(() => prepSheet.classList.add('open'));
+  // Keyboard users land on the close button; a tap doesn't move focus (no stray focus ring).
+  if (keyboard) setTimeout(() => { const x = prepSheet.querySelector('[data-prep-close]'); if (x) x.focus({ preventScroll: true }); }, 50);
+}
+function closePrepSheet() { if (prepSheet) prepSheet.classList.remove('open'); }
+// Tap anywhere on the card except its own buttons (Indoors/Outdoors, Add location, Not right?) → sheet.
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-prep-close]') || (prepSheet && e.target === prepSheet)) { closePrepSheet(); return; }
+  const card = e.target.closest('[data-prep-open]');
+  if (!card || e.target.closest('button, a')) return;
+  openPrepSheet();
+});
+document.addEventListener('screenchange', closePrepSheet);
+document.addEventListener('keydown', (e) => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-prep-open]')) { e.preventDefault(); openPrepSheet({ keyboard: true }); }
+});
 
 /* ---------- detail tiles ---------- */
 function aqiCard(a) {

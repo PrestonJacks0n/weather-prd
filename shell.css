@@ -361,6 +361,7 @@ body.presenting { padding-right: 372px; }
 .pr-tile-top { display: flex; align-items: center; gap: 6px; }
 .pr-tile-top b { font-size: 13px; font-weight: 600; }
 .pr-tile-detail { display: block; margin-top: 1px; font-size: 12px; line-height: 16px; color: var(--pr-text-2); }
+.pr-tile-more { display: block; margin-top: 2px; opacity: .75; font-style: italic; }
 .pr-tag {
   display: inline-block; padding: 1px 6px; border-radius: 5px; font-style: normal;
   font-size: 10px; font-weight: 700; letter-spacing: .02em; white-space: nowrap;

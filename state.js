@@ -171,7 +171,9 @@ const clockText = () => `${pad2(CITIES[0].nowHour)}:${pad2(CITIES[0].nowMinute)}
 const sortedEvents = () => BP.getEvents().sort((a, b) => toMin(a.start) - toMin(b.start));
 
 // Event city + per-city window helpers live in lib/context.js (shared with the offline evals).
-const eventCity = (ev, home = CITIES[0]) => BP.eventCity(ev, home, CITIES.slice(1));
+// Other places with a forecast: the saved city pages plus FORECAST_PLACES (looked up, not saved).
+const forecastPlaces = () => CITIES.slice(1).concat(typeof FORECAST_PLACES !== 'undefined' ? FORECAST_PLACES : []);
+const eventCity = (ev, home = CITIES[0]) => BP.eventCity(ev, home, forecastPlaces());
 const forecastTools = (c, now, offsetF) => BP.forecastTools(c, now, offsetF);
 
 // Everything the AI briefing needs, in one plain object (built by lib/context.js from the current state).
@@ -180,7 +182,7 @@ const forecastTools = (c, now, offsetF) => BP.forecastTools(c, now, offsetF);
 function briefingContext() {
   const s = State.get();
   return BP.buildBriefingContext({
-    city: CITIES[0], otherCities: CITIES.slice(1),
+    city: CITIES[0], otherCities: forecastPlaces(),
     events: BP.getEvents(), calendarAccess: !!s.calendarAccess, onboarded: s.onboarded,
     prefs: s.prefs, prefsContext: BP.buildPrefsContext(),
     personalFeelsLike: BP.getPersonalFeelsLike(CITIES[0].details.feels.value), sunThreshold: BP.getUserSunThreshold(),

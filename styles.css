@@ -257,7 +257,39 @@ svg { display: block; }
 .prep-ico { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.16); margin-bottom: 6px; }
 .prep-ico svg { width: 19px; height: 19px; }
 .prep-title { font-size: 15px; line-height: 19px; font-weight: 600; }
-.prep-detail { font-size: 13px; line-height: 17px; color: var(--secondary); }
+.prep-detail {
+  font-size: 13px; line-height: 17px; color: var(--secondary);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; /* full text: details sheet */
+}
+.prep[data-prep-open] { cursor: pointer; }
+.prep[data-prep-open]:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+/* be prepared: details sheet (tap the card). Shell's .sheet-wrap/.sheet give the slide-up + backdrop. */
+.prep-sheet { padding: 18px 20px 40px; max-height: 82%; overflow-y: auto; text-align: left; }
+.prep-sheet-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.prep-sheet .prep-sheet-top h2 {
+  display: flex; align-items: center; gap: 6px; margin: 0; text-align: left;
+  font-size: 13px; line-height: 18px; font-weight: 600; text-transform: uppercase; letter-spacing: .2px; color: rgba(235,235,245,.6);
+}
+.prep-sheet-top h2 svg { width: 14px; height: 14px; }
+.prep-sheet-x {
+  width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; flex: none;
+  background: rgba(118,118,128,.24); color: rgba(235,235,245,.7);
+}
+.prep-sheet-x svg { width: 12px; height: 12px; }
+.prep-sheet-x:active { opacity: .6; }
+.prep-sheet-x:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.prep-sheet .prep-sheet-sub { font-size: 15px; line-height: 20px; color: rgba(235,235,245,.6); text-align: left; margin: 14px 0 0; }
+.prep-sheet .prep-sheet-head { font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -.2px; color: #fff; text-align: left; margin: 6px 0 18px; }
+.prep-sheet .prep-stale { margin: 12px 0 0; color: #ffd76a; font-size: 13px; line-height: 16px; text-align: left; }
+.prep-sheet-list { list-style: none; margin: 0; padding: 0; }
+.prep-sheet-list li { display: flex; gap: 12px; padding: 12px 0; border-top: .5px solid rgba(84,84,88,.6); }
+.prep-sheet-list li:first-child { border-top: 0; padding-top: 0; }
+.prep-sheet-list .prep-ico { flex: none; margin: 0; }
+.prep-sheet-list li > span:last-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.prep-sheet-list b { font-size: 17px; line-height: 22px; font-weight: 600; }
+.prep-sheet-list li > span:last-child > span { font-size: 15px; line-height: 20px; color: rgba(235,235,245,.7); }
+.prep-sheet .prep-sheet-note { font-size: 13px; line-height: 18px; color: rgba(235,235,245,.5); text-align: left; margin: 12px 0 0; }
 
 .prep-note { font-size: 13px; line-height: 16px; color: var(--secondary); margin: 12px 0 0; }
 .prep-stale { display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 16px; font-weight: 600; color: #ffd76a; margin: 10px 0 -4px; }

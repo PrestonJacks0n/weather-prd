@@ -47,6 +47,7 @@ const UI_ICONS = {
   sunscreen: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="8" width="8" height="13" rx="2.5"/><path d="M8.5 8V5.5h4V8M9.5 5.5V3h2v2.5"/><circle cx="10.5" cy="14.5" r="2"/><path d="M18.5 4v1.6M18.5 10.4V12M15.3 8h-1.1M22.8 8h-1.6M16.2 5.7l1 1M20.8 10.3l-1-1M20.8 5.7l-1 1"/></svg>`,
   // Filled warning triangle with the "!" cut out (official alert banner title).
   alertFill: `<svg viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M10.3 3.4a2 2 0 0 1 3.4 0l8.4 14.6a2 2 0 0 1-1.7 3H3.6a2 2 0 0 1-1.7-3zM12 8.2a1.3 1.3 0 0 0-1.3 1.4l.4 4.9a.9.9 0 0 0 1.8 0l.4-4.9A1.3 1.3 0 0 0 12 8.2zm0 8.3a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5z"/></svg>`,
+  close: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>`,
   chevron: `<svg viewBox="0 0 10 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l5 5-5 5"/></svg>`,
   sparkle: `<svg viewBox="0 0 16 16" fill="currentColor"><path d="M7 1.5c.4 2.8 1.7 4.1 4.5 4.5C8.7 6.4 7.4 7.7 7 10.5 6.6 7.7 5.3 6.4 2.5 6 5.3 5.6 6.6 4.3 7 1.5z"/><path d="M12.5 9.5c.2 1.4.9 2.1 2.3 2.3-1.4.2-2.1.9-2.3 2.3-.2-1.4-.9-2.1-2.3-2.3 1.4-.2 2.1-.9 2.3-2.3z"/></svg>`,
   // section label glyphs

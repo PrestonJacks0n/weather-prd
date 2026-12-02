@@ -33,8 +33,9 @@ test('cold commute: shed a layer early afternoon, add one for the walk home', ()
   ]);
   payload.today.layerChanges = r;
   const [tile] = layerTiles(payload);
-  assert.deepEqual(tile, { type: 'layers', detail: 'Shed a layer ~13:00 (63°), add one by 17:30 (53°)', source: 'comfort', keepTimes: ['13:00', '17:30'] });
-  assert.ok(tile.detail.length <= 60);
+  assert.deepEqual(tile, { type: 'layers', detail: 'Shed a layer at 13:00, add one at 17:30', source: 'comfort', keepTimes: ['13:00', '17:30'],
+    more: 'Shed a layer around 13:00 for Lunch on the patio, when it feels like 63°; add a layer by 17:30 for Walk home, when it feels like 53°.' });
+  assert.ok(tile.detail.length <= 40);
 });
 
 test('cold commute: indoor class hours are not checked (no tip while in class)', () => {

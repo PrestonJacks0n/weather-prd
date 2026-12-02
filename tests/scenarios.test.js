@@ -59,7 +59,9 @@ test('cold commute: walk to campus gets a cold tile, lunch gets sunscreen (raw v
       { id: 'b', title: 'Lunch on the patio', setting: 'outdoor', past: false, window: win(13, true) },
     ],
   });
-  const byType = Object.fromEntries(tiles.map((t) => [t.type, t.detail]));
-  assert.equal(byType.cold, 'Feels like 47°F during Walk to campus');
-  assert.equal(byType.sun, 'UV 5 during Walk to campus');
+  const byType = Object.fromEntries(tiles.map((t) => [t.type, t]));
+  assert.equal(byType.cold.key, 'Feels like 47°F');
+  assert.match(byType.cold.more, /feel like 47°F during Walk to campus/);
+  assert.equal(byType.sun.key, 'UV 5');
+  assert.match(byType.sun.more, /^UV reaches 5 during Walk to campus/);
 });

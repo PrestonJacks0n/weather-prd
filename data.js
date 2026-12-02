@@ -165,3 +165,26 @@ const CITIES = [
   makeCity({ name: 'Paris', kind: 'clear', theme: 'night', seed: 13, temp: 39, condition: 'Clear', hi: 45, lo: 34, nowHour: 18, wind: 5, sunriseH: 8, sunsetH: 17 }),
   makeCity({ name: 'Tokyo', kind: 'clear', theme: 'night', seed: 17, temp: 47, condition: 'Clear', hi: 57, lo: 44, nowHour: 2, wind: 3 }),
 ];
+
+// Places the forecast feed covers that aren't saved city pages, like looking up any town in the real
+// app. An event whose `city` names one of these uses its forecast (see eventCity in lib/context.js).
+const FORECAST_PLACES = [
+  // Coastal: mild afternoon, onshore breeze, cools fast around sunset (typical LA day's pier walk, 16:00–17:00).
+  makeCity({
+    name: 'Santa Barbara', kind: 'clear', seed: 29,
+    temp: 57, condition: 'Sunny', hi: 66, lo: 46, nowHour: 9, nowMinute: 35, wind: 6,
+    sunriseH: 7, sunsetH: 17,
+    //            9  10  11  12  13  14  15  16  17  18  19  20  21  22  23   0   1   2   3   4   5   6   7   8
+    hourlyTemps: [57, 60, 63, 65, 66, 66, 64, 62, 58, 55, 53, 52, 51, 50, 49, 48, 47, 47, 46, 46, 46, 47, 49, 53],
+    hourlyWind:  [4, 5, 6, 8, 10, 11, 12, 12, 9, 6, 5, 4, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 4],
+    hourlyPops: Array(24).fill(0),
+    details: {
+      aqi: { value: 28, label: 'Good', desc: 'Air quality index is 28, which is similar to yesterday at about this time.' },
+      wind: { speed: 4, gusts: 7, deg: 260, dir: 'W' },
+      sun: { sunset: '16:53', sunrise: '06:52' },
+      uv: { value: 2, label: 'Low', desc: 'Low for the rest of the day.' },
+      feels: { value: 56, desc: 'Breeze off the water makes it feel cooler.' },
+      humidity: { value: 68, dew: 46 },
+    },
+  }),
+];

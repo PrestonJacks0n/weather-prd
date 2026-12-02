@@ -64,7 +64,7 @@ const SCENARIOS = [
   {
     id: 'la-today',
     label: 'Typical LA day',
-    desc: 'Mild, cloudy morning; outdoor walking tour 13:00–15:00; evening walk in a town with no forecast',
+    desc: 'Mild, cloudy morning; outdoor walking tour 13:00–15:00; breezy sunset pier walk in Santa Barbara',
     city: null,
     events: [
       { title: 'Class', location: 'Anderson School', start: '10:00', end: '11:30', setting: 'indoor' },

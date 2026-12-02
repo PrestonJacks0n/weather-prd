@@ -67,12 +67,17 @@ test('alert: any official alert becomes a tile, even with no outdoor events', ()
   assert.deepEqual(tiles, [{ type: 'alert', detail: 'Heat Advisory until 20:00', source: 'rule' }]);
 });
 
-test('details use the real numbers and name the event', () => {
+test('details: plain tile line with the time; number + event in `more`; bare fact in `key`', () => {
   const tiles = ruleFor(calm({ maxUV: 10, maxGust: 31, maxRainChance: 60 }));
   const d = Object.fromEntries(tiles.map((t) => [t.type, t.detail]));
-  assert.equal(d.sun, 'UV 10 during Beach volleyball');
-  assert.equal(d.wind, 'Gusts to 31 mph during Beach volleyball');
-  assert.equal(d.rain, '60% chance of rain during Beach volleyball');
+  assert.equal(d.sun, 'Before you head out at 11:00');
+  assert.equal(d.wind, 'Gusts up to 31 mph at 11:00');
+  assert.equal(d.rain, '60% chance of rain at 11:00');
+  const sun = tiles.find((t) => t.type === 'sun');
+  assert.equal(sun.more, 'UV reaches 10 during Beach volleyball (11:00–15:00), so put sunscreen on before you go.');
+  assert.equal(sun.key, 'UV 10');
+  assert.ok(tiles.every((t) => !/·/.test(t.detail)), 'no data-label separators');
+  assert.ok(tiles.every((t) => t.detail.length <= 40));
   assert.ok(tiles.every((t) => t.source === 'rule'));
 });
 
@@ -95,7 +100,7 @@ test('which windows: outdoor + unknown only, past skipped, daytime when no event
   assert.deepEqual(types(ruleFor(hotUV, {})), ['sun']);
   assert.deepEqual(types(evaluateRules(payloadWith({ events: [outdoor(hotUV, { setting: 'unknown' })] }))), ['sun']);
   assert.deepEqual(evaluateRules(payloadWith({ events: [outdoor(hotUV, { setting: 'indoor' })] })), []);
-  assert.deepEqual(evaluateRules(payloadWith({ events: [outdoor(null, { past: true })], daytime: calm({ maxGust: 30 }) })).map((t) => t.detail), ['Gusts to 30 mph today']);
+  assert.deepEqual(evaluateRules(payloadWith({ events: [outdoor(null, { past: true })], daytime: calm({ maxGust: 30 }) })).map((t) => t.detail), ['Gusts up to 30 mph today']);
   assert.deepEqual(types(evaluateRules(payloadWith({ events: [], daytime: calm({ maxUV: 5 }) }))), ['sun']);
 });
 
@@ -104,7 +109,7 @@ test('worst window wins when several events trigger the same type', () => {
     outdoor(calm({ maxUV: 4 }), { id: 'a', title: 'Coffee' }),
     outdoor(calm({ maxUV: 9 }), { id: 'b', title: 'Hike' }),
   ] }));
-  assert.equal(tiles.find((t) => t.type === 'sun').detail, 'UV 9 during Hike');
+  assert.equal(tiles.find((t) => t.type === 'sun').more.startsWith('UV reaches 9 during Hike'), true);
 });
 
 /* ---------- event windows ---------- */
@@ -195,7 +200,9 @@ test('validate: drops unknown types and untitled "other", trims long text', () =
   }), INPUT);
   assert.ok(v.ok);
   assert.deepEqual(v.value.tiles.map((t) => t.type), ['other', 'layers']);
-  assert.equal(v.value.tiles[0].detail.length, 60);
+  assert.equal(v.value.tiles[0].detail.length, 44);
+  assert.equal(v.value.tiles[0].more, 'y'.repeat(80), 'full text moves to the details sheet');
+  assert.equal(v.value.tiles[0].clipped, true);
   assert.equal(v.value.headline.length, 90);
 });
 
@@ -252,7 +259,7 @@ test('runSuggest: success → source ai, merged tiles, usage + latency, exact re
   const r = await run(fetchImpl);
   assert.equal(r.source, 'ai');
   assert.equal(r.reason, null);
-  assert.equal(r.promptVersion, 'v2');
+  assert.equal(r.promptVersion, 'v4');
   assert.equal(r.alertBanner, true);
   assert.deepEqual(r.tiles.map((t) => t.type), ['sun', 'heat', 'water']); // alert is the banner, so the AI water tile gets its slot
   assert.deepEqual(r.usage, { input_tokens: 900, output_tokens: 80 });
@@ -260,7 +267,7 @@ test('runSuggest: success → source ai, merged tiles, usage + latency, exact re
   assert.ok(typeof r.raw === 'string');
   assert.equal(sent.system, S.SYSTEM_PROMPT);
   assert.deepEqual(Object.keys(sent).sort(), ['system', 'user']);
-  assert.deepEqual(JSON.parse(sent.user).safetyTiles, RULES.map(({ type, detail }) => ({ type, detail })));
+  assert.deepEqual(JSON.parse(sent.user).safetyTiles, RULES.map(({ type, detail, more }) => (more ? { type, detail, more } : { type, detail })));
 });
 
 test('runSuggest: every failure falls back to rule tiles + template headline with a reason', async () => {
@@ -304,9 +311,9 @@ test('fallback headline: nothing needed vs some tiles (numbers come from the pay
 });
 
 test('system prompt is versioned and pins the response shape', () => {
-  assert.equal(S.PROMPT_VERSION, 'v2');
+  assert.equal(S.PROMPT_VERSION, 'v4');
   assert.match(S.SYSTEM_PROMPT, /^You are Be Prepared/);
-  assert.match(S.SYSTEM_PROMPT, /"needs_clarification": null \| \{"eventId": string, "question": string\}\}$/);
+  assert.match(S.SYSTEM_PROMPT, /"more": string\}\], "needs_clarification": null \| \{"eventId": string, "question": string\}\}$/);
 });
 
 /* ---------- official alert banner ---------- */
@@ -364,4 +371,51 @@ test('alert banner: hiding the alert tile frees its slot for the next safety til
 test('cache namespace changes with the merge, not only the prompt', () => {
   assert.notEqual(S.CACHE_VERSION, S.PROMPT_VERSION);
   assert.ok(S.CACHE_VERSION.startsWith(S.PROMPT_VERSION));
+});
+
+/* ---------- tile line vs details-sheet text (`more`) ---------- */
+test('merge: a too-long AI line keeps the rule line but its full text goes to `more`', () => {
+  const rules = [{ type: 'sun', detail: 'UV 2 · 13:00–15:00', more: 'UV 2 during Studio tour (13:00–15:00)', source: 'rule' }];
+  const v = S.validateAIResponse(aiText({ headline: 'Mild day.', tiles: [{ type: 'sun', detail: 'UV 2 during Studio lot walking tour (13:00-15:00). Sunscreen before you go.' }], needs_clarification: null }), INPUT);
+  assert.ok(v.ok);
+  const [t] = S.mergeTiles(rules, v.value.tiles);
+  assert.equal(t.detail, 'UV 2 · 13:00–15:00', 'tile keeps the short rule line');
+  assert.match(t.more, /Sunscreen before you go\.$/, 'full AI text is in the details sheet');
+  assert.equal(t.source, 'rule');
+});
+
+test('merge: AI `more` that softens a safety tile is dropped; a good one is used', () => {
+  const rules = [{ type: 'sun', detail: 'UV 10 · 11:00–15:00', more: 'UV 10 during Beach volleyball (11:00–15:00)', source: 'rule' }];
+  const soft = S.mergeTiles(rules, [{ type: 'sun', detail: 'Apply by 10:45; UV 10', more: 'Sunscreen is not needed today.' }])[0];
+  assert.equal(soft.more, 'UV 10 during Beach volleyball (11:00–15:00)');
+  assert.equal(soft.detail, 'Apply by 10:45; UV 10', 'the line itself kept the number and did not soften');
+  const good = S.mergeTiles(rules, [{ type: 'sun', detail: 'Apply by 10:45; UV 10', more: 'Apply sunscreen before volleyball at 11:00 and reapply around 13:00.' }])[0];
+  assert.equal(good.aiMore, true);
+  assert.match(good.more, /reapply around 13:00/);
+});
+
+test('number check covers `more` too', () => {
+  const v = S.validateAIResponse(aiText({ headline: 'Hot.', tiles: [{ type: 'sun', detail: 'UV 10 · 11:00', more: 'UV 14 at noon, so cover up.' }], needs_clarification: null }), INPUT);
+  assert.equal(v.ok, false);
+  assert.match(v.reason, /number_check/);
+});
+
+test('merge: AI `more` for the layers tile must keep its change times', () => {
+  const comfort = [{ type: 'layers', detail: 'Shed ~13:00 (63°), add by 17:30 (53°)', more: 'Shed a layer around 13:00; add one by 17:30.', source: 'comfort', keepTimes: ['13:00', '17:30'] }];
+  const lost = S.mergeTiles(comfort, [{ type: 'layers', detail: 'Shed ~13:00, add by 17:30', more: 'Wear a medium layer and shed it before lunch.' }])[0];
+  assert.equal(lost.more, 'Shed a layer around 13:00; add one by 17:30.');
+  const kept = S.mergeTiles(comfort, [{ type: 'layers', detail: 'Shed ~13:00, add by 17:30', more: 'Take the jacket off for lunch at 13:00, then put it back on by 17:30.' }])[0];
+  assert.equal(kept.aiMore, true);
+});
+
+test('merge: a plain AI line without the number is fine if the details text keeps it; otherwise the rule text stays', () => {
+  const rules = [{ type: 'sun', detail: 'Before you head out at 11:00', more: 'UV reaches 10 during Beach volleyball (11:00–15:00), so put sunscreen on before you go.', key: 'UV 10', source: 'rule' }];
+  const both = S.mergeTiles(rules, [{ type: 'sun', detail: 'Put some on before 11:00', more: 'UV hits 10 during volleyball, so apply before 11:00 and again if you stay past 15:00.' }])[0];
+  assert.equal(both.detail, 'Put some on before 11:00');
+  assert.equal(both.aiMore, true);
+  // AI details text drops the UV number → its line is used, the rule's details text (with UV 10) stays
+  const noNum = S.mergeTiles(rules, [{ type: 'sun', detail: 'Put some on before 11:00', more: 'Strong sun at the beach, so cover up.' }])[0];
+  assert.equal(noNum.detail, 'Put some on before 11:00');
+  assert.match(noNum.more, /UV reaches 10/);
+  assert.equal(noNum.aiMore, undefined);
 });
