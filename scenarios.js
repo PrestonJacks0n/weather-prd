@@ -12,26 +12,23 @@
 // An empty `location` makes the card ask "Where is …?" and keep that event's advice general.
 // Times are 24h on today's date, matching the app's 24h clock.
 //
-// Optional `profile`: the onboarding answers this scenario's user gave, applied with
-// BP.saveOnboarding (never by writing offsetF) whenever the scenario loads: first run, Reset demo,
-// or picking it in the presenter. `feltAtF` is the feels-like the "Felt" answer was given at
-// (an earlier day's reading); `calendarAccess` is the onboarding calendar answer.
-// Scenarios without a profile keep whatever profile is already saved.
+// Scenarios set only the weather and the calendar. The user profile (onboarding answers,
+// calendar access, feedback) is separate: it comes from onboarding or the presenter's User profile,
+// and switching scenario keeps it.
 //
 // Alerts may carry an optional `url` (shown as a "Details" link on the alert banner).
 //
 // SCENARIOS[0] is the default (first run and Reset demo).
 //
-// TEST_DATA_VERSION: bump on ANY change to a scenario's forecast, events, alerts or profile. Recorded on
+// TEST_DATA_VERSION: bump on ANY change to a scenario's forecast, events or alerts. Recorded on
 // every AI history run and in exports, so eval results can be compared on the same data.
-const TEST_DATA_VERSION = 'td1';
+const TEST_DATA_VERSION = 'td2';
 
 const SCENARIOS = [
   {
     id: 'cold-commute',
     label: 'Cold commute, warm afternoon',
-    desc: '44° walk to campus, 70° lunch on the patio, cool walk home. Profile runs cold',
-    profile: { calibration: 'too_cold', clothingWeight: 'medium', sunSensitive: false, feltAtF: 64, calendarAccess: true },
+    desc: '44° walk to campus, 70° lunch on the patio, cool walk home',
     city: {
       name: 'Los Angeles', kind: 'clear', seed: 61,
       temp: 46, condition: 'Sunny', hi: 72, lo: 44, nowHour: 7, nowMinute: 30, wind: 3,

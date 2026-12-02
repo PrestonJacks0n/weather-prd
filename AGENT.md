@@ -56,15 +56,15 @@ The demo is a whole phone: **lock screen → home screen → Weather or Calendar
 | `index.html` | Device: `#app-weather` screen (sky, `.pages`, toolbar), `#app-calendar`, `#home`, `#lock`, shared status bar, Dynamic Island, `.homebar` (home indicator). `.presenter` panel outside the device. |
 | `styles.css` | Weather UI styling. Uses `@property`-registered CSS vars (`--sky-top/mid/bot`, `--card`, `--wisp`, `--sun`) so the theme cross-fades between cities. |
 | `shell.css` | Lock/home screens, app open/close transitions, bottom sheets, Calendar app, presenter panel, and the frame-centering fix. Presenter styles use scoped tokens (`--pr-*` on `.presenter`): one accent (blue = selection/AI), amber = rules/warnings, green = pass, red = fail/destructive. Presenter class names are all `pr-` prefixed, because generic names like `.sky` and `.danger` already exist globally. |
-| `scenarios.js` | `SCENARIOS`: demo presets. Each = a `makeCity()` spec for the current-location page (or `null` = default LA) + that day's calendar events. These fixed forecasts are "the feed" for the demo. `SCENARIOS[0]` (**Cold commute, warm afternoon**) is the default. Optional `profile` = onboarding answers (`calibration`, `clothingWeight`, `sunSensitive`, `feltAtF`, `calendarAccess`) applied via `BP.saveOnboarding` when the scenario loads (first run, Reset demo, presenter pick); never a hardcoded `offsetF`. Alerts may carry an optional `url` (Details link). |
+| `scenarios.js` | `SCENARIOS`: demo presets. Each = a `makeCity()` spec for the current-location page (or `null` = default LA) + that day's calendar events. These fixed forecasts are "the feed" for the demo. `SCENARIOS[0]` (**Cold commute, warm afternoon**) is the default. Scenarios set **only weather and calendar**: no user profile. Switching scenario keeps prefs, feedback and calendar access. First run and **Reset demo** load `SCENARIOS[0]` with **no profile and calendar access unset**, so onboarding runs. Alerts may carry an optional `url` (Details link). |
 | `state.js` | UI glue over `BP`. `State.get()` → `{scenarioId, calendarAccess, clockMin, dismissed, prefs, onboarded, events, feedback}` (prefs/events/feedback read from `BP`). Mutators (`saveOnboarding`, `setPrefs`, `addFeedback`, `addEvent`, `removeEvent`, `setCalendarAccess`, `dismiss`, `reset`) call `BP` then notify `State.subscribe()` listeners. Demo-only bits (`scenarioId`, `calendarAccess`, `clockMin`, `dismissed`) live in `bp.demo.v1`. **Clock:** `simMin()`, `dayStartMin()`, `setClock(min)` (emits `{clock:{from,to}}`), `dayKeysteps()`; `CITIES[0] = BP.shiftCity(scenarioBaseCity(), simMin())`. `eventWindowFull(ev)` and `rateEvent(eventId, rating)` (feedback measured against the conditions *during* the event). `loadScenario(id)` resets the clock. **`briefingContext()` = the exact object sent to the LLM.** |
 | `shell.js` | `Shell.go(name)`; lock screen (time, date, Be Prepared notification; drag up or click to unlock; tap notification → Weather); home screen icons; home indicator and Esc → home; status-bar clock; first-run onboarding sheet in Weather: 4 one-tap steps → `BP.saveOnboarding({calibration, clothingWeight, sunSensitive})` (calibrated against current feels-like), then calendar permission. Fires a `screenchange` event on `document`. |
 | `calendar.js` | Calendar app: day timeline for today from `BP` events, now-line, add/edit/delete sheet with Location, optional City, Indoor / Outdoor / Not sure. `Calendar.openEditor(ev, { focus: 'location' })` is used by the card's **Add location** button. |
-| `presenter.js` | Desktop-only panel. Tabs: Controls / AI history (run-count badge) / Metrics. **Controls**, top to bottom:
+| `presenter.js` | Desktop-only panel. Tabs: Controls / AI history / Metrics (no count badges). **Controls**, top to bottom:
   - Scenario.
-  - **Time of day:** current simulated time + today's real date, Start / **Next** (fast-forward to the next key moment), and the list of key moments (click to jump).
-  - **Comfort model:** a two-cell strip (comfort offset, layer threshold), an Offset / Layers explanation list (incl. today's layer changes), and a **Calibration history ›** link.
   - **User profile:** expanded until onboarding is done, then **collapsed** to a wrapping summary line under the heading; click to expand. Felt / Wearing / Sunburns / Calendar access / **Simulate stale forecast** (last fetch 4 h before the simulated time; `State.setStaleForecast`) / Replay onboarding.
+  - **Comfort model:** a two-cell strip (comfort offset, layer threshold), an Offset / Layers explanation list (incl. today's layer changes), and a **Calibration history ›** link.
+  - **Time of day:** current simulated time + today's real date, Start / **Next** (fast-forward to the next key moment), and the list of key moments (click to jump).
   - **Preference feedback:** simulated ratings.
   - AI briefing + Regenerate + input/raw text.
   - Jump to.
@@ -96,7 +96,7 @@ The demo is a whole phone: **lock screen → home screen → Weather or Calendar
 | `lib/suggest.js` | **AI pipeline** (pure + one fetch): `PROMPT_VERSION`, `SYSTEM_PROMPT`, `buildUserInput()`, `validateAIResponse()` (JSON + number check), `mergeTiles()`, `fallbackHeadline()`, `runSuggest()`. |
 | `briefing.js` | Browser glue: payload → rules → `runSuggest` → card, lock-screen notification, `BP.lastResult`, `bp:suggest` event. Debounce, response cache, clarification buttons. |
 | `tests/pipeline.test.js` | 32 tests: rule thresholds and guardrail, event windows, number check, validation, merge, fallback with mocked fetch, alert banner (every profile, freed slot). |
-| `tests/scenarios.test.js` | 5 tests: default scenario, its profile runs cold from onboarding answers, its forecast shape, heat-advisory `url`. |
+| `tests/scenarios.test.js` | 5 tests: default scenario, no scenario carries a profile, its forecast shape, heat-advisory `url`. |
 | `lib/history.js` | **Persistent AI cache + generation history** (localStorage, never throws): `cacheKey/cacheGet/cacheSet/clearCache`, `recordRun/getHistory/clearHistory`, `evaluateRun()` (per-run checks), `estimateCostUSD()`. |
 | `tests/history.test.js` | 13 tests: exact-match cache, prompt-version invalidation, LRU bound, quota handling, corrupt storage, history bound, per-run checks, cost. |
 | `lib/timeline.js` | **Simulated day** (pure): `computeKeysteps` (key moments), `nextKeystep`, `firedBetween`, `phoneStateAt` (Live Activity + check-ins at a time), `agoText`, `shiftCity` (forecast as seen at a later hour). |
@@ -470,7 +470,7 @@ Only the current-location page (index 0) shows the card.
 - Phone shell: lock screen with Be Prepared notification, home screen (Weather + Calendar), app transitions, home indicator.
 - Calendar app with day timeline and add/edit/delete events tagged Indoor / Outdoor / Not sure (stored via `BP`).
 - Onboarding (how today feels → what you're wearing now → sunburns easily → calendar permission), saved with `BP.saveOnboarding`. Clothing-aware comfort baseline.
-- 5 demo scenarios (cold commute + warm afternoon [default, profile runs cold], typical LA day, beach + heat advisory, rainy commute, ambiguous events) and a presenter panel: profile controls, simulated feedback (shows `offsetF` learning), live `briefingContext()`.
+- 5 demo scenarios (cold commute + warm afternoon [default], typical LA day, beach + heat advisory, rainy commute, ambiguous events) and a presenter panel: profile controls, simulated feedback (shows `offsetF` learning), live `briefingContext()`.
 - **Suggest Worker** (`worker/`): locked-down Anthropic proxy with 18 passing tests. Deployed. Repo changes are pending redeploy (see the Worker section).
 - **Be Prepared pipeline:** event-window payload, safety rules, prompt v1, validation + unit-aware number check, merge, fallback, card states, clarification flow, presenter "What the AI returned". 32 pipeline tests. Verified end-to-end in headless Chrome against the live Worker, both AI and fallback paths.
 - **Offline eval:** `node evals/run.js` (15 synthetic golden cases × 3 against the live Worker, or `--dry`), with grounding / safety / fallback / structure checks and a reviewer-ready markdown summary. Payloads come from `lib/context.js`, shared with the app.
@@ -546,10 +546,18 @@ Only the current-location page (index 0) shows the card.
 | 2026-11-29 | Fallback briefings show "Basic forecast advice" | Honest about the lower-quality path without exposing technical reasons; the reason stays in the presenter. Replaces "fallback looks identical". |
 | 2026-11-29 | User-facing "Too hot" → "Too warm"; stored key stays `too_hot` | Friendlier, matches onboarding copy; saved feedback and tests keep working. |
 | 2026-11-29 | Default scenario is "Cold commute, warm afternoon"; scenarios can carry onboarding answers (`profile`) | Shows the cold/warm swing of a typical LA November day. "Runs cold" can't be produced by onboarding at 44°F (everyone is cold), so the profile is an earlier reading (cold in medium clothes at 64°F → −6) saved through `BP.saveOnboarding`, not a hardcoded offset. Side effect: the onboarding sheet no longer appears on first run (use Replay onboarding). No scenario version existed, so this is noted in the changelog. |
+| 2026-12-01 | Scenarios carry no user profile (`profile` removed); `TEST_DATA_VERSION` → `td2` | Scenarios are the world (weather + calendar); the user is set by onboarding or the presenter's User profile. Keeps the two independent, so switching scenario never overwrites what the user set up. |
+| 2026-12-01 | Reset demo (and first run) = default scenario's forecast + events, but no profile and no calendar access | Lets the demo start with onboarding and the calendar permission prompt. A scenario is always selected, since the Weather page needs a forecast; the profile comes from onboarding or the presenter. Replaces the 2026-11-29 side effect where onboarding didn't appear on first run. |
 | 2026-11-29 | Preston's repo is the source of truth; Ale's repo is a mirror (push to both, fetch from Preston's) | Preston's Vercel project deploys from his repo; Ale keeps a copy (and GitHub Pages) on his own account. |
 
 ## 7. Changelog
 Newest first. Format: `YYYY-MM-DD — who/where — what changed`.
+
+- 2026-12-01 — Claude Code (Mac) — Scenarios are weather + calendar only: removed the cold-commute `profile` and `State.applyScenarioProfile`; `loadScenario` keeps the user profile. `TEST_DATA_VERSION` `td1` → `td2`. Scenario test now asserts no scenario has a profile. 135 tests passing, dry eval 45/45.
+
+- 2026-12-01 — Claude Code (Mac) — Presenter Controls reordered: Scenario, User profile, Comfort model, Time of day, Preference feedback, AI briefing, Jump to. Removed the AI history run-count badge from the tabs (it overflowed at 2+ digits).
+
+- 2026-12-01 — Claude Code (Mac) — Reset demo no longer applies the cold-commute profile: `state.js` `freshDemo()` keeps the default scenario's forecast and events but leaves prefs un-onboarded and `calendarAccess: null`. Presenter reset note updated. Picking a scenario in the presenter still applies its profile. 135 tests passing.
 
 - 2026-11-30 — Claude Code (Mac) — Presenter polish (Impeccable) on the elements added since the redesign:
   - The "Demo controls" tab is renamed "Controls".

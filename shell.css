@@ -232,10 +232,6 @@ body.presenting { padding-right: 372px; }
 .pr-close { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; color: var(--pr-text-3); flex: none; }
 .pr-close svg { width: 16px; height: 16px; }
 .pr-close:hover { background: var(--pr-raised-2); color: var(--pr-text); }
-.pr-badge {
-  min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; display: inline-grid; place-items: center;
-  background: rgba(90,169,255,.2); color: var(--pr-ai); font-size: 11px; font-weight: 700;
-}
 
 /* sections */
 .pr-sec { padding: 18px 0 20px; border-top: 1px solid var(--pr-line); }

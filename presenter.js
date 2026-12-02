@@ -63,7 +63,7 @@ const Presenter = (() => {
       <div class="pr-head">
         <div class="pr-seg pr-tabs" role="tablist" aria-label="Panel view">
           <button data-view="controls" role="tab">${ico('sliders')}<span>Controls</span></button>
-          <button data-view="history" role="tab">${ico('history')}<span>AI history</span><b class="pr-badge" hidden></b></button>
+          <button data-view="history" role="tab">${ico('history')}<span>AI history</span></button>
           <button data-view="metrics" role="tab">${ico('chart')}<span>Metrics</span></button>
         </div>
         <button class="pr-close" aria-label="Hide demo controls" title="Hide panel">${I.close}</button>
@@ -76,29 +76,6 @@ const Presenter = (() => {
         <div class="pr-scenarios">${SCENARIOS.map((s) => `
           <button data-scenario="${s.id}">${sceneIcon(s.id)}<span class="pr-scene-text"><b>${s.label}</b><span class="pr-scene-desc">${s.desc}</span></span><span class="pr-scene-check" aria-hidden="true">${I.check}</span></button>`).join('')}
         </div>
-      </section>
-
-      <section class="pr-sec pr-time">
-        ${head('clock', 'Time of day', '<span class="pr-meta pr-time-date"></span>')}
-        <div class="pr-time-now"><b class="pr-time-big"></b><span class="pr-time-what"></span></div>
-        <div class="pr-time-btns">
-          <button class="pr-btn" data-time="start" title="Back to the start of the scenario's day">${ico('restart')}Start</button>
-          <button class="pr-btn primary" data-time="next" title="Fast-forward to the next moment where something happens">${ico('next')}<span class="pr-next-label">Next</span></button>
-        </div>
-        <ol class="pr-steps"></ol>
-      </section>
-
-      <section class="pr-sec pr-comfort">
-        ${head('dial', 'Comfort model', '<span class="pr-meta pr-offset-count"></span>')}
-        <div class="pr-hist-stats pr-model">
-          <div title="Added to feels-like for clothing advice only. Safety rules use raw values."><b class="pr-offset-big"></b><span>Comfort offset</span></div>
-          <div title="A swing this big in their feels-like earns a shed/add-a-layer tip"><b class="pr-layer-big"></b><span>Layer threshold</span></div>
-        </div>
-        <dl class="pr-why">
-          <dt>Offset</dt><dd class="pr-baseline"></dd>
-          <dt>Layers</dt><dd><span class="pr-layer-why"></span> <span class="pr-layer-today"></span></dd>
-        </dl>
-        <button class="pr-link" data-open-view="comfort">${ico('history')}Calibration history${ico('chevron')}</button>
       </section>
 
       <section class="pr-sec pr-profile">
@@ -114,6 +91,29 @@ const Presenter = (() => {
           </div>
           <button class="pr-link" data-replay>${ico('refresh')}Replay onboarding</button>
         </div>
+      </section>
+
+      <section class="pr-sec pr-comfort">
+        ${head('dial', 'Comfort model', '<span class="pr-meta pr-offset-count"></span>')}
+        <div class="pr-hist-stats pr-model">
+          <div title="Added to feels-like for clothing advice only. Safety rules use raw values."><b class="pr-offset-big"></b><span>Comfort offset</span></div>
+          <div title="A swing this big in their feels-like earns a shed/add-a-layer tip"><b class="pr-layer-big"></b><span>Layer threshold</span></div>
+        </div>
+        <dl class="pr-why">
+          <dt>Offset</dt><dd class="pr-baseline"></dd>
+          <dt>Layers</dt><dd><span class="pr-layer-why"></span> <span class="pr-layer-today"></span></dd>
+        </dl>
+        <button class="pr-link" data-open-view="comfort">${ico('history')}Calibration history${ico('chevron')}</button>
+      </section>
+
+      <section class="pr-sec pr-time">
+        ${head('clock', 'Time of day', '<span class="pr-meta pr-time-date"></span>')}
+        <div class="pr-time-now"><b class="pr-time-big"></b><span class="pr-time-what"></span></div>
+        <div class="pr-time-btns">
+          <button class="pr-btn" data-time="start" title="Back to the start of the scenario's day">${ico('restart')}Start</button>
+          <button class="pr-btn primary" data-time="next" title="Fast-forward to the next moment where something happens">${ico('next')}<span class="pr-next-label">Next</span></button>
+        </div>
+        <ol class="pr-steps"></ol>
       </section>
 
       <section class="pr-sec">
@@ -150,7 +150,7 @@ const Presenter = (() => {
 
       <footer class="pr-foot">
         <button class="pr-reset">${ico('reset')}Reset demo</button>
-        <span class="pr-meta">Back to the default scenario and profile. History is kept.</span>
+        <span class="pr-meta">Default scenario, no profile, no calendar access: onboarding runs again. History is kept.</span>
       </footer>
       </div>
 
@@ -543,15 +543,8 @@ const Presenter = (() => {
   const STATUS = { pass: 'check', fail: 'x', warn: 'warn', 'n/a': 'minus' };
   const histPanel = el.querySelector('[data-panel="history"]');
   const histList = histPanel.querySelector('.pr-hist-list');
-  function updateBadge() {
-    const n = BP.getHistory().length;
-    const b = el.querySelector('.pr-badge');
-    b.hidden = !n;
-    b.textContent = n > 99 ? '99+' : n;
-  }
 
   function renderHistory() {
-    updateBadge();
     if (view !== 'history') return;
     const runs = BP.getHistory().slice().reverse(); // newest first
     histPanel.querySelector('.pr-hist-count').textContent = `${plural(runs.length, 'run')} recorded · ${plural(BP.cacheSize(), 'input')} cached`;
@@ -703,6 +696,5 @@ const Presenter = (() => {
   document.addEventListener('screenchange', render);
   setOpen(wide());
   setView('controls');
-  updateBadge();
   render();
 })();

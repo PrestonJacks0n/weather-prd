@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "shell.css"
+        ],
+        "createdAt": "2026-12-02T07:03:21.919Z",
+        "reason": "Claude: .ev is the Calendar app event block, recreating iOS Calendar's colored left bar per event (domain-appropriate, predates this session)"
+      }
+    ]
+  }
+}

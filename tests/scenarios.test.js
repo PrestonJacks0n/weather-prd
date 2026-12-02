@@ -6,7 +6,6 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { computeOffset } = require('../lib/comfort.js');
 const { evaluateRules, summarizeWindow } = require('../lib/rules.js');
 
 const ctx = {};
@@ -24,11 +23,8 @@ test('default scenario is the cold commute', () => {
   ]);
 });
 
-test('cold commute profile runs cold from its onboarding answers (no hardcoded offset)', () => {
-  const p = cold.profile;
-  assert.equal(p.offsetF, undefined);
-  const offset = computeOffset({ calibration: p.calibration, clothingWeight: p.clothingWeight, calibrationTempF: p.feltAtF }, []);
-  assert.ok(offset < 0, `offset ${offset} should be negative`);
+test('scenarios set weather and calendar only, never a user profile', () => {
+  for (const s of SCENARIOS) assert.equal(s.profile, undefined, s.id);
 });
 
 test('cold commute forecast: ~44 feels-like at 7:30, ~70 at lunch, ~52 by 18:00, dry, calm, no alert', () => {
