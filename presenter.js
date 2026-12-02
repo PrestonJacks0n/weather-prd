@@ -557,7 +557,8 @@ const Presenter = (() => {
     const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
     const aiPct = pct(ai.length, runs.length), checkPct = pct(passed, checks.length);
     const tone = (v) => (v === 100 ? 'good' : v >= 80 ? 'warn' : 'bad');
-    const ops = BP.opsMetrics(runs);
+    // The history list must not depend on lib/funnel.js: if it's missing (e.g. blocked), skip the ops stats.
+    const ops = BP.opsMetrics ? BP.opsMetrics(runs) : { p95LatencyMs: null, timeoutRate: null, requests: 0 };
     histPanel.querySelector('.pr-hist-stats').classList.add('six');
     histPanel.querySelector('.pr-hist-stats').innerHTML = `
       <div><b class="${runs.length ? tone(aiPct) : ''}">${runs.length ? aiPct + '%' : '–'}</b><span>AI used</span></div>
@@ -627,7 +628,7 @@ const Presenter = (() => {
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
-  /* ---------- product metrics (lib/analytics.js) ---------- */
+  /* ---------- product metrics (lib/funnel.js) ---------- */
   const fmtPct = (r) => (r == null ? '–' : `${Math.round(r * 100)}%`);
   const evalMeta = () => ({
     promptVersion: BP.PROMPT_VERSION, safetyRulesVersion: BP.SAFETY_RULES_VERSION, testDataVersion: TEST_DATA_VERSION,

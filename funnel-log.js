@@ -1,4 +1,4 @@
-// Product analytics glue (browser only). Logs the funnel through BP.track (lib/analytics.js):
+// Product analytics glue (browser only). Logs the funnel through BP.track (lib/funnel.js):
 //   weather_open     Weather app opened (screenchange)
 //   card_impression  Be Prepared card enters the viewport (ready, page 0, Weather on screen)
 //   advice_view      card ≥ 50% visible for 2 s, once per local date

@@ -14,7 +14,7 @@ class MemoryStorage {
 }
 globalThis.localStorage = new MemoryStorage();
 
-const A = require('../lib/analytics.js');
+const A = require('../lib/funnel.js');
 const H = require('../lib/history.js');
 const { SAFETY_RULES_VERSION } = require('../lib/rules.js');
 const fs = require('node:fs');

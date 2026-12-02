@@ -22,7 +22,7 @@ const ROOT = path.join(__dirname, '..');
 const BP = Object.assign({},
   require('../lib/presets.js'), require('../lib/comfort.js'), require('../lib/storage.js'), require('../lib/rules.js'),
   require('../lib/layers.js'), require('../lib/context.js'), require('../lib/suggest.js'), require('../lib/history.js'),
-  require('../lib/analytics.js'));
+  require('../lib/funnel.js'));
 
 /** data.js (makeCity), scenarios.js (TEST_DATA_VERSION) and config.js (Worker URL) are classic browser scripts. */
 function loadApp() {
