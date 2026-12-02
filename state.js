@@ -48,6 +48,7 @@ const State = (() => {
         dismissed: demo.dismissed || [],
         layersShown: !!demo.layersShown,           // a layers tile was shown on this simulated day
         staleForecast: !!demo.staleForecast,       // presenter: pretend the forecast is 4 h old
+        dailyAnswer: demo.dailyAnswer || null,     // { forDate, answer }: daily check-in answered in this demo (Reset clears it)
         prefs,
         onboarded: prefs.onboardedAt !== null,
         events: BP.getEvents(),
@@ -115,7 +116,7 @@ applyScenarioCity(); // runs before app.js renders
 function loadScenario(id) {
   const sc = scenarioById(id);
   seedEvents(sc);
-  State.setDemo({ scenarioId: sc.id, clockMin: null, dismissed: [], layersShown: false }, { silent: true });
+  State.setDemo({ scenarioId: sc.id, clockMin: null, dismissed: [], layersShown: false, dailyAnswer: null }, { silent: true });
   applyScenarioCity();                  // CITIES[0] must update before anyone re-renders
   if (typeof renderWeather === 'function') renderWeather();
   State.notify({ demo: { scenarioId: sc.id }, clock: true });

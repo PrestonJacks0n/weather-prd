@@ -85,8 +85,9 @@ const Activity = (() => {
   const DAILY_LABEL = Object.fromEntries(DAILY);
   const today = () => BP.localDateOf();
   const dailyAt = () => { const st = s(); return BP.dailyCheckinAt({ startMin: dayStartMin(), events: st.events, calendarAccess: !!st.calendarAccess }); };
-  /** The reply for today's check-in, from the analytics log (replies count for the day they're about). */
-  const dailyReply = () => BP.getAnalytics().filter((e) => e.type === 'checkin_reply' && e.extra.forDate === today()).slice(-1)[0] || null;
+  /** Today's answer in THIS demo (demo state, so Reset demo / a scenario switch asks again).
+   *  The analytics log keeps every reply for the metrics, but it survives Reset, so it can't drive the card. */
+  const dailyReply = () => { const a = s().dailyAnswer; return a && a.forDate === today() ? { extra: a } : null; };
   const dailyDue = () => simMin() >= dailyAt() && !s().dismissed.includes(`daily:${today()}`);
   const track = (fn, ...a) => { if (typeof Tracking !== 'undefined') Tracking[fn](...a); };
 
@@ -193,6 +194,7 @@ const Activity = (() => {
     if (daily && device.contains(daily)) {
       e.stopPropagation();
       track('log', 'checkin_reply', { answer: daily.dataset.daily, forDate: today() }); // analytics only
+      State.setDemo({ dailyAnswer: { forDate: today(), answer: daily.dataset.daily } }, { silent: true }); // card shows the thank-you
       if (bannerStep && bannerStep.kind === 'daily_checkin') { banner.innerHTML = bannerHTML(bannerStep); clearTimeout(bannerTimer); bannerTimer = setTimeout(hideBanner, 4000); }
       Shell.refreshLock();
       return;

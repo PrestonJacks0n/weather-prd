@@ -422,7 +422,7 @@ Only the current-location page (index 0) shows the card.
   - Cards can be dismissed (`State.dismiss('checkin:<id>')`).
   - If the clock hits a key moment while you're **inside an app**, the same card slides down as a **banner** (6 s, or 12 s for check-ins). Banners close when the lock screen opens.
   - Lock-screen buttons don't trigger unlock (`shell.js` ignores pointerdown on `.la button`).
-- **Daily check-in** (`activity.js`): from the `daily_checkin` moment on, a lock card (and an in-app banner when the moment fires inside an app): "Did today's advice help?" with **Helped me choose layers** / **Matched how it felt** / **Both** / **Neither**. Dismissible (`daily:<date>`). The reply goes **only** to the analytics log (`checkin_reply`, `extra.answer` = `layers|matched|both|neither`, `extra.forDate`); it never touches the comfort offset. "Both" is the confirmed-value signal. Once answered, the card shows a thank-you (read back from the log).
+- **Daily check-in** (`activity.js`): from the `daily_checkin` moment on, a lock card (and an in-app banner when the moment fires inside an app): "Did today's advice help?" with **Helped me choose layers** / **Matched how it felt** / **Both** / **Neither**. Dismissible (`daily:<date>`). The reply goes **only** to the analytics log (`checkin_reply`, `extra.answer` = `layers|matched|both|neither`, `extra.forDate`); it never touches the comfort offset. "Both" is the confirmed-value signal. Once answered, the card shows a thank-you. "Answered" lives in demo state (`dailyAnswer`), cleared by Reset demo and a scenario switch, so the question comes back; the analytics log (which survives Reset) keeps every reply for the metrics.
 - **"Not right?" override** (Be Prepared card footer; `overrideUI` in `app.js`, handlers in `briefing.js`): opens **Too warm for me** / **Too cold for me** / **My plans are wrong** / **Dismiss**. Every choice logs `override` (`extra.choice`) and shows "Thanks, noted." until the scenario changes. The two comfort choices also record normal comfort feedback via `State.addFeedback` (`too_hot` / `too_cold`); "My plans are wrong" opens Calendar.
 
 ### Product analytics (`lib/funnel.js`, `funnel-log.js`, presenter **Metrics** tab)
@@ -564,6 +564,8 @@ Only the current-location page (index 0) shows the card.
 
 ## 7. Changelog
 Newest first. Format: `YYYY-MM-DD — who/where — what changed`.
+
+- 2026-12-02 — Claude Code (Mac) — Fix: after answering the daily check-in, Reset demo didn't bring it back (the card read "answered" from the analytics log, which survives Reset). Now `State.get().dailyAnswer` (demo state) drives the card; the log still records replies. Verified headless: question → thanks → Reset → question.
 
 - 2026-12-02 — Claude Code (Mac) — Presenter: Jump to moved between Scenario and User profile.
 
