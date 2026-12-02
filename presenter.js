@@ -78,6 +78,11 @@ const Presenter = (() => {
         </div>
       </section>
 
+      <section class="pr-sec">
+        ${head('phone', 'Jump to')}
+        ${seg('go', [['lock', 'Lock', 'lock'], ['home', 'Home', 'home'], ['weather', 'Weather', 'sunny'], ['calendar', 'Calendar', 'cal']], 'Jump to screen').replace('pr-seg', 'pr-seg pr-go')}
+      </section>
+
       <section class="pr-sec pr-profile">
         <button class="pr-sec-head pr-collapse" data-profile-toggle aria-expanded="true">${ico('user')}<h3>User profile</h3>${ico('chevron')}</button>
         <p class="pr-note pr-profile-sum"></p>
@@ -143,10 +148,6 @@ const Presenter = (() => {
         </details>
       </section>
 
-      <section class="pr-sec">
-        ${head('phone', 'Jump to')}
-        ${seg('go', [['lock', 'Lock', 'lock'], ['home', 'Home', 'home'], ['weather', 'Weather', 'sunny'], ['calendar', 'Calendar', 'cal']], 'Jump to screen').replace('pr-seg', 'pr-seg pr-go')}
-      </section>
 
       <footer class="pr-foot">
         <button class="pr-reset">${ico('reset')}Reset demo</button>

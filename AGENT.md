@@ -62,12 +62,12 @@ The demo is a whole phone: **lock screen → home screen → Weather or Calendar
 | `calendar.js` | Calendar app: day timeline for today from `BP` events, now-line, add/edit/delete sheet with Location, optional City, Indoor / Outdoor / Not sure. `Calendar.openEditor(ev, { focus: 'location' })` is used by the card's **Add location** button. |
 | `presenter.js` | Desktop-only panel. Tabs: Controls / AI history / Metrics (no count badges). **Controls**, top to bottom:
   - Scenario.
+  - Jump to.
   - **User profile:** expanded until onboarding is done, then **collapsed** to a wrapping summary line under the heading; click to expand. Felt / Wearing / Sunburns / Calendar access / **Simulate stale forecast** (last fetch 4 h before the simulated time; `State.setStaleForecast`) / Replay onboarding.
   - **Comfort model:** a two-cell strip (comfort offset, layer threshold), an Offset / Layers explanation list (incl. today's layer changes), and a **Calibration history ›** link.
   - **Time of day:** current simulated time + today's real date, Start / **Next** (fast-forward to the next key moment), and the list of key moments (click to jump).
   - **Preference feedback:** simulated ratings.
   - AI briefing + Regenerate + input/raw text.
-  - Jump to.
   - Reset demo.
   **Calibration history** view (sub-view of Controls, which stays the selected tab; back link on top):
   - stats: now, baseline, feedback, moved it; the computation rule sits in a collapsed "How the offset is computed";
@@ -564,6 +564,8 @@ Only the current-location page (index 0) shows the card.
 
 ## 7. Changelog
 Newest first. Format: `YYYY-MM-DD — who/where — what changed`.
+
+- 2026-12-02 — Claude Code (Mac) — Presenter: Jump to moved between Scenario and User profile.
 
 - 2026-12-02 — Claude Code (Mac) — Plain-English Be Prepared wording: `lib/rules.js` plain `detail` / sentence `more` / chip `key`; `lib/layers.js` plain lines; `lib/presets.js` titles (cold "Bring a jacket", etc.); `lib/suggest.js` prompt **v4**, `keepsSafetyNumbers` over detail + more, `CACHE_VERSION` `v4/m6`; `activity.js` chips use `key`. 141 tests passing, dry eval 45/45; live (1 run, scratch) 14/15, grounding 15/15, safety 15/15 (case 13 known).
 
