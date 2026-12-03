@@ -61,6 +61,7 @@ const Activity = (() => {
       const what = !mine ? ''
         : mine.effect === 'sun' ? 'Sunscreen reminders now start at UV 2.'
         : mine.effect === 'expected' ? `That matches what we expected, so your comfort offset stays ${fmtOff(p.offsetF)}.`
+        : mine.effect === 'advice_worked' ? `Good, the advice worked. Your comfort offset stays ${fmtOff(p.offsetF)}.`
         : `Your comfort offset is now ${fmtOff(p.offsetF)}. Tomorrow’s advice will account for it.`;
       return `<div class="la checkin done">
         <div class="la-head">${PREP_ICONS.sparkles}<span>Be Prepared</span><span class="la-time">${esc(ago)}</span>${dismiss}</div>

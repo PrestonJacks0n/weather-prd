@@ -359,26 +359,28 @@ const Presenter = (() => {
     el.querySelector('.pr-cal-stats').innerHTML = `
       <div><b class="${x.total > 0 ? 'warmv' : x.total < 0 ? 'coolv' : ''}">${st.onboarded ? fmtOffset(x.total) : '–'}</b><span>Now</span></div>
       <div><b>${st.onboarded ? fmtOffset(x.base) : '–'}</b><span>Baseline</span></div>
-      <div title="Feedback total (capped at ±${BP.FEEDBACK_CLAMP_F}°F)"><b>${fmtOffset(x.adjustment)}</b><span>Feedback</span></div>
+      <div title="How far the ratings moved it from the baseline"><b>${fmtOffset(x.adjustment)}</b><span>Feedback</span></div>
       <div title="Ratings that moved the offset"><b>${counted}/${x.entries.length}</b><span>Moved it</span></div>`;
-    el.querySelector('.pr-cal-rule').textContent = `Offset = baseline + feedback, recomputed from scratch each time. Feedback counts only the last ${BP.FEEDBACK_WINDOW} ratings, ±1.5°F each when a rating disagrees with what we predicted, capped at ±${BP.FEEDBACK_CLAMP_F}°F; total capped at ±${BP.OFFSET_CLAMP_F}°F. Safety rules never use it.`;
+    el.querySelector('.pr-cal-rule').textContent = `Starts at the onboarding baseline, then replays the last ${BP.FEEDBACK_WINDOW} ratings, oldest first, recomputed from scratch each time. Each rating is checked against the offset learned so far, in the clothing they wore (what the card advised: light on hot days, warm on cold days, else their usual clothing). A rating that matches the prediction doesn't move it. A surprising one moves it part of the way toward the nearest offset that explains it: half the gap, then a third, a quarter… never less than ${Math.round(BP.LEARN_MIN_GAIN * 100)}%, and at most ${BP.LEARN_MAX_STEP_F}°F per rating. So early answers move it a lot and later ones fine-tune it. "Just right" after we advised the lightest (or warmest) clothing means the advice worked, so it doesn't count as running cold (or warm). Total capped at ±${BP.OFFSET_CLAMP_F}°F. Safety rules never use it.`;
 
     const items = x.entries.slice().reverse().map((e) => {
       const f = e.entry;
       const [label, icon, tone] = RATING[f.rating] || [f.rating, 'chat', 'neutral'];
-      const clothes = f.clothingWeight || p.clothingWeight;
+      const clothes = e.clothing;
       const data = [
         f.feelsLikeF != null ? `${f.feelsLikeF}°F feels-like` : 'no temperature recorded',
-        CLOTHES[clothes] || clothes,
+        `${CLOTHES[clothes] || clothes}${f.clothingSource === 'advice' ? ' (as advised)' : ''}`,
         f.uv != null ? `UV ${f.uv}` : null,
       ].filter(Boolean).join(' · ');
-      const felt = f.feelsLikeF != null ? f.feelsLikeF + x.base : null;
+      const felt = f.feelsLikeF != null ? Math.round((f.feelsLikeF + e.offsetBefore) * 10) / 10 : null;
+      const sofar = `With the ${fmtOffset(e.offsetBefore)} learned so far, ${f.feelsLikeF}°F feels like ${felt}°F to them.`;
       let why, pill;
       if (e.effect === 'sun') { why = 'Turned on sun sensitivity: sunscreen reminders start at UV 2 instead of 3. A burn doesn’t change the comfort offset.'; pill = ['sun', 'Sun-sensitive on']; }
       else if (e.effect === 'expired') { why = `Older than the last ${BP.FEEDBACK_WINDOW} ratings, so it no longer counts.`; pill = ['muted', 'Expired']; }
       else if (e.predicted == null) { why = `No temperature with this rating, so it counts as a fixed ${fmtOffset(e.step)}.`; pill = [e.step > 0 ? 'warm' : e.step < 0 ? 'cool' : 'muted', fmtOffset(e.step)]; }
-      else if (e.effect === 'expected') { why = `With the ${fmtOffset(x.base)} baseline, ${f.feelsLikeF}°F feels like ${felt}°F to them. In ${CLOTHES[clothes]} we already predicted “${FELT[e.predicted]}”, so no change.`; pill = ['muted', '±0'];}
-      else { why = `With the ${fmtOffset(x.base)} baseline, ${f.feelsLikeF}°F feels like ${felt}°F to them. In ${CLOTHES[clothes]} we predicted “${FELT[e.predicted]}”, but they said “${label.toLowerCase()}”, so ${e.step > 0 ? 'they run warmer' : 'they run cooler'} than we thought.`; pill = [e.step > 0 ? 'warm' : 'cool', fmtOffset(e.step)]; }
+      else if (e.effect === 'advice_worked') { why = `${sofar} Even in ${CLOTHES[clothes]}, as advised, most people would feel ${FELT[e.predicted]}. They said “${label.toLowerCase()}”, so the advice worked. That isn't a sign they run ${e.predicted === 'too_hot' ? 'cold' : 'warm'}, so no change. Confidence grows: the next surprise moves it less.`; pill = ['muted', '±0']; }
+      else if (e.effect === 'expected') { why = `${sofar} In ${CLOTHES[clothes]} we predicted “${FELT[e.predicted]}” and they agreed, so no change. Confidence grows: the next surprise moves it less.`; pill = ['muted', '±0'];}
+      else { why = `${sofar} In ${CLOTHES[clothes]} we predicted “${FELT[e.predicted]}”, but they said “${label.toLowerCase()}”. The nearest offset that explains that is ${fmtOffset(e.target)}, so it moved ${Math.round(e.gain * 100)}% of the way${Math.abs(e.step) >= BP.LEARN_MAX_STEP_F ? ` (capped at ${BP.LEARN_MAX_STEP_F}°F)` : ''}: they run ${e.step > 0 ? 'warmer' : 'cooler'} than we thought.`; pill = [e.step > 0 ? 'warm' : 'cool', fmtOffset(e.step)]; }
       const src = f.eventId ? `Check-in · ${esc(eventTitle(f.eventId))}` : 'Panel';
       return `<div class="pr-cal-item">
         <span class="pr-run-ico ${tone}">${I[icon]}</span>
@@ -386,7 +388,7 @@ const Presenter = (() => {
           <span class="pr-run-top"><b>${label}</b><i class="pr-tag neutral">${src}</i>${timeEl(f.at)}</span>
           <span class="pr-cal-data">${esc(data)}</span>
           <span class="pr-cal-why">${esc(why)}</span>
-          <span class="pr-cal-impact"><span class="pr-pill ${pill[0]}">${esc(pill[1])}</span><span>Offset after: <b>${fmtOffset(e.offsetAfter)}</b></span></span>
+          <span class="pr-cal-impact"><span class="pr-pill ${pill[0]}">${esc(pill[1])}</span>${e.offsetAfter != null ? `<span>Offset after: <b>${fmtOffset(e.offsetAfter)}</b></span>` : ''}</span>
         </span>
       </div>`;
     });

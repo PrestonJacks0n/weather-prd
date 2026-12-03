@@ -84,7 +84,7 @@ The demo is a whole phone: **lock screen → home screen → Weather or Calendar
 | `app.js` | Renders everything from `CITIES` with template strings, then wires up the interactions. `alertBannerHTML(c)` renders the official alert banner(s) above the card; `prepCard(c)` renders the Be Prepared card states (current-location page only); `renderPrepCard()` re-renders just that card; `esc()` HTML-escapes AI text. |
 | `screenshots/` | Reference screenshots of the real app. Don't modify. |
 | `lib/presets.js` | **Be Prepared data layer.** Versioned tile presets (`PRESETS`), `SAFETY_CHECK_TYPES`, `rankTiles()`. |
-| `lib/comfort.js` | Pure functions: `computeOffset`, `deriveSunSensitive`, `getSunThreshold`, `applyOffset`, `computeLayerThreshold` / `explainLayerThreshold`. **Safety guardrail lives here.** |
+| `lib/comfort.js` | Pure functions: `computeOffset` / `learnOffset` / `explainOffset`, `deriveSunSensitive`, `getSunThreshold`, `applyOffset`, `computeLayerThreshold` / `explainLayerThreshold`. **Safety guardrail lives here.** |
 | `lib/context.js` | **The briefing payload** (pure): `buildBriefingContext({city, otherCities, events, calendarAccess, onboarded, prefs, prefsContext, personalFeelsLike, sunThreshold, nowMs})`, `eventCity`, `forecastTools`. `state.js` `briefingContext()` is a thin wrapper; the offline evals call the same function. |
 | `lib/layers.js` | **Layer changes (comfort only):** `findLayerChanges(payload, prefs, {daytimeHours})` → `{thresholdF, basis, changes[{direction, atTime, fromF, toF, eventId?}]}`; `layerTiles(payload)` → the deterministic `layers` tile. |
 | `tests/layers.test.js` | 11 tests: cold-commute timing, indoor hours skipped, calendar off, flat day, one of each direction, guardrail (warm vs cold), merge/AI wording, number check, threshold rule/clamp/storage. |
@@ -153,14 +153,15 @@ section.page
     | Comfortable in a T-shirt at 55°F | +10 |
   - **No onboarding temperature** (older saved prefs): falls back to the old fixed too_hot +4 / just_right 0 / too_cold −4.
   - **Labels:** the rating key `too_hot` is shown to users as **"Too warm"** everywhere (onboarding, check-in, banner, thank-you, presenter). Stored keys are unchanged.
-  - **Feedback:** last 10 entries, ±1.5 each **only when the rating disagrees with the current model**. The prediction is `typicalRating(entry.feelsLikeF + base, clothing worn)`.
-    - Too hot where we already predict hot adds 0.
-    - Just right where we predict hot gives −1.5, and where we predict cold gives +1.5.
-    - `got_burned` gives 0.
-    - Entries without `feelsLikeF` use the old fixed ±1.5.
-    - The sum is clamped to ±6.
-  - Total clamped to ±10, rounded to 1 decimal, and recomputed from scratch on every prefs/feedback write.
-  - **Clothing in feedback:** entries have an optional `clothingWeight` (what they wore). `State.addFeedback` fills in the current prefs value.
+  - **Feedback = learning** (`learnOffset`): the last 10 entries are replayed oldest → newest from the baseline, each judged against the offset **learned so far** (not the baseline):
+    - Prediction = `typicalRating(entry.feelsLikeF + offset so far, clothing worn)`. Agrees → no move, but confidence grows.
+    - Disagrees → move `gain × (target − offset)`, capped at `LEARN_MAX_STEP_F` = 3°F. Target = nearest offset that explains the answer (too warm: 1°F past the band top; too cold: 1°F below the bottom; just right: nearest band edge).
+    - `gain` = 1/(n+1), where n counts onboarding + every earlier comfort rating (agreeing ones too): ½, ⅓, ¼ …, never below `LEARN_MIN_GAIN` = 0.2. So it narrows in, and agreeing answers make later surprises move it less.
+    - **Advice worked:** if the clothing came from the card's advice (`clothingSource: 'advice'`) and it's already the lightest (heat) or heaviest (cold), "just right" is agreement, not evidence of running cold/warm.
+    - `got_burned` is ignored here. Entries without `feelsLikeF` (old data) use a fixed ±1.5.
+    - Total clamped to ±10 (no separate feedback cap any more), rounded to 1 decimal, recomputed from scratch on every prefs/feedback write. `explainOffset` returns the same replay per entry (`offsetBefore`, `predicted`, `target`, `gain`, `step`, `offsetAfter`, `effect`: expected / advice_worked / warmer / cooler / sun / expired).
+    - Example (the rehearsal): too cold in medium at 62°F → −4; "too warm" on the studio tour (72°F, usual medium) → −2.5; "just right" at the 98°F beach in light clothes as advised → stays −2.5.
+  - **Clothing in feedback:** entries have optional `clothingWeight` + `clothingSource` (`advice` | `profile`). `rateEvent()` records what the card advised for that event via `BP.adviceClothing(window, profileClothing)` in `lib/rules.js` (same thresholds as the heat / cold tiles: heat → light, cold → heavy, neither or both → usual clothing). Other feedback (presenter, "Not right?") uses the profile clothing.
   - **Onboarding step 2** asks "What are you wearing right now?", because it's the clothing for the calibration reading. It still serves as the usual clothing for the AI's wording.
   - **Presenter:** the **Comfort offset** card (top of Demo controls) shows the number and a one-line explanation. Clicking it opens **Calibration history** (`BP.explainOffset`, the same functions as `computeOffset`, so it can't drift). "Felt at X°F" / "Wearing" live in the collapsible **User profile**; editing either re-takes the reading at the current scenario's feels-like.
 - **Layer threshold (`layerThresholdF`, derived like `offsetF`; `lib/comfort.js`).** How big a swing in personal feels-like earns a "shed / add a layer" tip.
@@ -560,10 +561,13 @@ Only the current-location page (index 0) shows the card.
 | 2026-12-01 | Analytics files renamed `lib/funnel.js` / `funnel-log.js` | Ad blockers (seen in Dia) block scripts named `analytics.js` / `tracking.js`; then `BP.opsMetrics` was missing and the AI history list threw. The history list also no longer depends on that file. Storage keys unchanged. |
 | 2026-12-01 | Scenarios carry no user profile (`profile` removed); `TEST_DATA_VERSION` → `td2` | Scenarios are the world (weather + calendar); the user is set by onboarding or the presenter's User profile. Keeps the two independent, so switching scenario never overwrites what the user set up. |
 | 2026-12-01 | Reset demo (and first run) = default scenario's forecast + events, but no profile and no calendar access | Lets the demo start with onboarding and the calendar permission prompt. A scenario is always selected, since the Weather page needs a forecast; the profile comes from onboarding or the presenter. Replaces the 2026-11-29 side effect where onboarding didn't appear on first run. |
+| 2026-12-03 | Comfort offset learns with shrinking steps against the current estimate, and ratings use the clothing the card advised | Rehearsal: "just right" at a 98°F beach after following the heat advice pushed the offset colder, because the model assumed the profile's medium layers and judged against the baseline with fixed ±1.5 steps. The product claim is that it learns your preferences, so each answer now moves the estimate toward what explains it, by less as evidence builds up, and following the advice successfully counts as agreement. Replaces the ±1.5 / ±6 feedback rule. |
 | 2026-11-29 | Preston's repo is the source of truth; Ale's repo is a mirror (push to both, fetch from Preston's) | Preston's Vercel project deploys from his repo; Ale keeps a copy (and GitHub Pages) on his own account. |
 
 ## 7. Changelog
 Newest first. Format: `YYYY-MM-DD — who/where — what changed`.
+
+- 2026-12-03 — Claude Code (Mac) — Comfort offset learning: `lib/comfort.js` `learnOffset` (replay vs offset so far, gain ½ → ⅕ floor, ≤ 3°F per rating, advice-worked rule; `FEEDBACK_CLAMP_F` removed, `LEARN_MAX_STEP_F` / `LEARN_MIN_GAIN` exported). `lib/rules.js` `adviceClothing`; `state.js` `rateEvent` records advised clothing + `clothingSource`; `lib/storage.js` keeps `clothingSource`. Presenter Calibration history explains each step (learned so far, target, % moved, "as advised"); thank-you card "the advice worked". Tests rewritten for the new model (+4). 143 tests passing, dry eval 45/45. Verified in headless Chrome: rehearsal sequence −4 → −2.5 → −2.5.
 
 - 2026-12-02 — Claude Code (Mac) — Fix daily check-in card styling: it used the class `daily`, which picked up the 10-day list's `.daily { padding: 0 16px 0 22px }` (extra side margins, buttons indented, "Helped me choose layers" wrapping). Renamed to `la-daily` / `la-daily-rate` (`activity.js`, `shell.css`); button labels are `nowrap` with an ellipsis as a backstop. Don't reuse generic class names from `styles.css` in shell/activity markup.
 

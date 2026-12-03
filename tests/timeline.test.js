@@ -115,29 +115,33 @@ test('shiftCity: UV is 0 after sunset; times are clamped to the same day', () =>
 test('explainOffset matches computeOffset and labels each data point', () => {
   const prefs = { calibration: 'just_right', calibrationTempF: 64, clothingWeight: 'medium' };
   const log = [
-    { rating: 'too_hot', feelsLikeF: 60, eventId: 'b' },   // surprising → +1.5
-    { rating: 'too_hot', feelsLikeF: 85 },                 // expected → 0
+    { rating: 'too_hot', feelsLikeF: 68, eventId: 'b' },   // surprising: target +3, half → +1.5
+    { rating: 'too_hot', feelsLikeF: 85 },                 // expected → 0 (confidence grows)
     { rating: 'got_burned', feelsLikeF: 90 },              // sun
-    { rating: 'too_cold', feelsLikeF: 75 },                // surprising → −1.5
+    { rating: 'too_cold', feelsLikeF: 60 },                // surprising: target −3, a quarter of −4.5
   ];
   const x = explainOffset(prefs, log);
   assert.equal(x.total, computeOffset(prefs, log));
   assert.equal(x.base, 0);
   assert.equal(x.baseSource, 'clothing_model');
   assert.deepEqual(x.entries.map((e) => [e.effect, e.step, e.offsetAfter]), [
-    ['warmer', 1.5, 1.5], ['expected', 0, 1.5], ['sun', 0, 1.5], ['cooler', -1.5, 0],
+    ['warmer', 1.5, 1.5], ['expected', 0, 1.5], ['sun', 0, 1.5], ['cooler', -1.1, 0.4],
   ]);
+  assert.deepEqual(x.entries.map((e) => e.gain), [0.5, null, null, 0.25]);
+  assert.equal(x.entries[3].offsetBefore, 1.5);
+  assert.equal(x.entries[3].target, -3);
+  assert.equal(x.adjustment, 0.4);
   assert.equal(x.onboarding.typical, 'just_right');
 });
 
-test('explainOffset: ratings older than the last 10 are marked expired; caps are reported', () => {
+test('explainOffset: ratings older than the last 10 are marked expired; total capped at ±10', () => {
   const prefs = { calibration: 'just_right', calibrationTempF: 64, clothingWeight: 'medium' };
-  const log = Array.from({ length: 12 }, () => ({ rating: 'too_hot', feelsLikeF: 60 }));
+  const log = Array.from({ length: 12 }, () => ({ rating: 'too_hot', feelsLikeF: 58 })); // explained by +13
   const x = explainOffset(prefs, log);
-  assert.deepEqual(x.entries.slice(0, 2).map((e) => e.effect), ['expired', 'expired']);
-  assert.equal(x.rawSum, 15);
-  assert.equal(x.adjustment, 6);
-  assert.equal(x.total, 6);
+  assert.deepEqual(x.entries.slice(0, 2).map((e) => [e.effect, e.offsetAfter]), [['expired', null], ['expired', null]]);
+  assert.equal(x.entries[2].gain, 0.5, 'the window restarts from the baseline');
+  assert.equal(x.total, 10);
+  assert.equal(x.adjustment, 10);
 });
 
 test('explainOffset: raw onboarding shift is reported before the ±10 cap; fixed rule without a temperature', () => {

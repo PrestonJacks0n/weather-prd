@@ -69,7 +69,7 @@ const State = (() => {
     addFeedback(entry) {
       const d = CITIES[0].details;
       // layersShown: did today's card show a layers tile (set by briefing.js)? Feeds the layer threshold.
-      const e = BP.addFeedback({ feelsLikeF: d.feels.value, uv: d.uv.value, humidity: d.humidity.value, clothingWeight: BP.getPrefs().clothingWeight, layersShown: !!demo.layersShown, ...entry });
+      const e = BP.addFeedback({ feelsLikeF: d.feels.value, uv: d.uv.value, humidity: d.humidity.value, clothingWeight: BP.getPrefs().clothingWeight, clothingSource: 'profile', layersShown: !!demo.layersShown, ...entry });
       emit({ feedback: true });
       return e;
     },
@@ -156,8 +156,10 @@ function rateEvent(eventId, rating) {
   if (!ev) return null;
   const w = eventWindowFull(ev);
   const mid = w.maxFeelsLike != null && w.minFeelsLike != null ? Math.round((w.maxFeelsLike + w.minFeelsLike) / 2) : null;
+  // Clothing = what the card advised for this event (heat → light, cold → heavy), else their usual clothing.
+  const worn = w.forecastAvailable === false ? { clothing: BP.getPrefs().clothingWeight, source: 'profile' } : BP.adviceClothing(w, BP.getPrefs().clothingWeight);
   return State.addFeedback({
-    eventId, rating,
+    eventId, rating, clothingWeight: worn.clothing, clothingSource: worn.source,
     ...(mid != null ? { feelsLikeF: mid } : {}),
     ...(w.maxUV != null ? { uv: w.maxUV } : {}),
     ...(w.minHumidity != null ? { humidity: w.minHumidity } : {}),
