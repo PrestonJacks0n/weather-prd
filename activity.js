@@ -102,10 +102,10 @@ const Activity = (() => {
       </div>`;
     }
     if (banner || Shell.current === 'lock') track('logOnce', 'checkin_shown', `daily:${today()}`, { forDate: today() });
-    return `<div class="la checkin daily">
+    return `<div class="la checkin la-daily">
       <div class="la-head">${PREP_ICONS.sparkles}<span>Be Prepared · Daily check-in</span><span class="la-time">${esc(banner ? 'now' : BP.agoText(dailyAt(), simMin()))}</span>${dismiss}</div>
       <div class="la-title">Did today’s advice help?</div>
-      <div class="la-rate daily">${DAILY.map(([k, t]) => `<button data-daily="${k}"><span>${t}</span></button>`).join('')}</div>
+      <div class="la-rate la-daily-rate">${DAILY.map(([k, t]) => `<button data-daily="${k}"><span>${t}</span></button>`).join('')}</div>
     </div>`;
   }
 

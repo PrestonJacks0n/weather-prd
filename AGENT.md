@@ -565,6 +565,8 @@ Only the current-location page (index 0) shows the card.
 ## 7. Changelog
 Newest first. Format: `YYYY-MM-DD — who/where — what changed`.
 
+- 2026-12-02 — Claude Code (Mac) — Fix daily check-in card styling: it used the class `daily`, which picked up the 10-day list's `.daily { padding: 0 16px 0 22px }` (extra side margins, buttons indented, "Helped me choose layers" wrapping). Renamed to `la-daily` / `la-daily-rate` (`activity.js`, `shell.css`); button labels are `nowrap` with an ellipsis as a backstop. Don't reuse generic class names from `styles.css` in shell/activity markup.
+
 - 2026-12-02 — Claude Code (Mac) — Fix: after answering the daily check-in, Reset demo didn't bring it back (the card read "answered" from the analytics log, which survives Reset). Now `State.get().dailyAnswer` (demo state) drives the card; the log still records replies. Verified headless: question → thanks → Reset → question.
 
 - 2026-12-02 — Claude Code (Mac) — Presenter: Jump to moved between Scenario and User profile.

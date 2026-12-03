@@ -542,8 +542,9 @@ body.presenting { padding-right: 372px; }
 }
 .la-rate button:active { transform: scale(.94); }
 .la-rate svg { width: 20px; height: 20px; }
-.la-rate.daily { grid-template-columns: repeat(2, 1fr); }
-.la-rate.daily button { min-height: 38px; font-size: 13px; font-weight: 600; padding: 6px 8px; }
+.la-daily-rate { grid-template-columns: repeat(2, 1fr); }
+.la-daily-rate button { min-height: 38px; align-content: center; font-size: 13px; font-weight: 600; padding: 6px 10px; white-space: nowrap; min-width: 0; }
+.la-daily-rate button span { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .la-rate .too_cold svg { color: #8cc8ff; }
 .la-rate .just_right svg { color: #3ddc72; }
 .la-rate .too_hot svg { color: #ffa45c; }
